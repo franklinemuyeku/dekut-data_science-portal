@@ -30,7 +30,7 @@ export default function Dashboard({ profile }) {
       <section
         className="welcome"
         style={{
-          backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.62), rgba(15, 23, 42, 0.62)), url(${heroPhoto.src})`
+          backgroundImage: `linear-gradient(115deg, rgba(13, 46, 25, 0.72), rgba(20, 83, 45, 0.44) 60%, rgba(20, 83, 45, 0.24)), url(${heroPhoto.src})`
         }}
       >
         <div className="welcome-content">
