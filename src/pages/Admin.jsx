@@ -1,0 +1,978 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  clearUsageLogs,
+  createAnnouncement,
+  createAssignment,
+  createLesson,
+  createUnit,
+  deleteStudentReview,
+  deleteUsageLog,
+  listAnnouncements,
+  listApprovedStudents,
+  listAssignments,
+  listLessons,
+  listMaterials,
+  listStudentReviews,
+  listUnits,
+  listUsageLogs,
+  markStudentReviewStatus,
+  removeAnnouncement,
+  removeAssignment,
+  removeLesson,
+  removeMaterialItem,
+  removeUnit,
+  updateLesson,
+  uploadMaterialItem
+} from "../services/portalApi";
+import { downloadTimetablePdf } from "../utils/timetablePdf";
+import { WEEKDAYS, getLocalDateString } from "../utils/validation";
+
+const EMPTY_LESSON = {
+  title: "",
+  day_of_week: "Monday",
+  lecturer: "",
+  start_time: "",
+  end_time: "",
+  venue: "",
+  description: ""
+};
+const EMPTY_ASSIGNMENT = {
+  title: "",
+  unit: "",
+  lecturer: "",
+  due_date: "",
+  due_time: "",
+  instructions: ""
+};
+const EMPTY_UNIT = { name: "", code: "", description: "" };
+const EMPTY_MATERIAL = { title: "", unit_id: "", unit: "", description: "" };
+const EMPTY_NOTICE = { title: "", body: "" };
+
+function formatFileSize(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? "");
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+export default function Admin() {
+  const [lesson, setLesson] = useState(EMPTY_LESSON);
+  const [editingLessonId, setEditingLessonId] = useState(null);
+  const lessonFormRef = useRef(null);
+  const [assignment, setAssignment] = useState(EMPTY_ASSIGNMENT);
+  const [assignmentFile, setAssignmentFile] = useState(null);
+  const [notice, setNotice] = useState(EMPTY_NOTICE);
+  const [unitForm, setUnitForm] = useState(EMPTY_UNIT);
+  const [material, setMaterial] = useState(EMPTY_MATERIAL);
+  const materialFormRef = useRef(null);
+  const [file, setFile] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState("");
+
+  const [lessons, setLessons] = useState([]);
+  const [units, setUnits] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [notices, setNotices] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [studentCount, setStudentCount] = useState(0);
+  const [usageLogs, setUsageLogs] = useState([]);
+
+  async function loadAll({ preserveSuccess = false } = {}) {
+    const [
+      lessonsRes,
+      unitsRes,
+      assignmentsRes,
+      materialsRes,
+      noticesRes,
+      reviewsRes,
+      studentsRes,
+      usageRes
+    ] = await Promise.all([
+      listLessons(),
+      listUnits(),
+      listAssignments(),
+      listMaterials(),
+      listAnnouncements(),
+      listStudentReviews(),
+      listApprovedStudents(),
+      listUsageLogs()
+    ]);
+    setLessons(lessonsRes.data || []);
+    setUnits(unitsRes.data || []);
+    setAssignments(assignmentsRes.data || []);
+    setMaterials(materialsRes.data || []);
+    setNotices(noticesRes.data || []);
+    setReviews(reviewsRes.data || []);
+    setStudentCount((studentsRes.data || []).length);
+    setUsageLogs(usageRes.data || []);
+
+    const firstError =
+      lessonsRes.error ||
+      unitsRes.error ||
+      assignmentsRes.error ||
+      materialsRes.error ||
+      noticesRes.error ||
+      reviewsRes.error ||
+      studentsRes.error ||
+      usageRes.error;
+      studentsRes.error ||
+      usageRes.error;
+    if (firstError) {
+      setStatus({ type: "error", text: firstError.message });
+    } else if (!preserveSuccess) {
+      setStatus(null);
+    }
+  }
+
+  useEffect(() => {
+    loadAll({ preserveSuccess: true });
+  }, []);
+
+  async function saveLesson(e) {
+    e.preventDefault();
+    setStatus(null);
+    if (lesson.end_time <= lesson.start_time) {
+      return setStatus({ type: "error", text: "End time must be after start time." });
+    }
+    setBusy("lesson");
+    const { error } = editingLessonId
+      ? await updateLesson(editingLessonId, lesson)
+      : await createLesson(lesson);
+    setBusy("");
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setStatus({
+        type: "success",
+        text: editingLessonId ? "Timetable slot updated." : "Lesson published successfully."
+      });
+      setLesson(EMPTY_LESSON);
+      setEditingLessonId(null);
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  function startEditLesson(item) {
+    setEditingLessonId(item.id);
+    setLesson({
+      title: item.title || "",
+      day_of_week: item.day_of_week || "Monday",
+      lecturer: item.lecturer || "",
+      start_time: (item.start_time || "").slice(0, 5),
+      end_time: (item.end_time || "").slice(0, 5),
+      venue: item.venue || "",
+      description: item.description || ""
+    });
+    lessonFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditLesson() {
+    setEditingLessonId(null);
+    setLesson(EMPTY_LESSON);
+  }
+
+  async function handleCreateUnit(e) {
+    e.preventDefault();
+    setStatus(null);
+    if (!unitForm.name.trim()) {
+      return setStatus({ type: "error", text: "Enter a unit name first." });
+    }
+    setBusy("unit");
+    const { data, error } = await createUnit(unitForm);
+    setBusy("");
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      const created = Array.isArray(data) ? data[0] : data;
+      setStatus({ type: "success", text: `Unit "${unitForm.name.trim()}" created.` });
+      setUnitForm(EMPTY_UNIT);
+      if (created?.id) {
+        setMaterial((prev) => ({ ...prev, unit_id: created.id, unit: created.name }));
+      }
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function handleDeleteUnit(unitItem) {
+    if (!confirm(`Delete unit "${unitItem.name}"? Existing materials will stay under General.`)) return;
+    const { error } = await removeUnit(unitItem.id);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: `Unit "${unitItem.name}" deleted.` });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  function selectUnitForUpload(unitItem) {
+    setMaterial((prev) => ({
+      ...prev,
+      unit_id: unitItem.id,
+      unit: unitItem.name
+    }));
+    materialFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function uploadMaterial(e) {
+    e.preventDefault();
+    setStatus(null);
+    if (!file) return setStatus({ type: "error", text: "Choose a file first." });
+
+    const selectedUnit = units.find((u) => u.id === material.unit_id);
+    const payload = {
+      ...material,
+      unit: selectedUnit ? selectedUnit.name : material.unit
+    };
+
+    setBusy("material");
+    const { error } = await uploadMaterialItem(payload, file);
+    setBusy("");
+
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setStatus({ type: "success", text: "Material uploaded and published." });
+      setMaterial((prev) => ({ ...EMPTY_MATERIAL, unit_id: prev.unit_id, unit: prev.unit }));
+      setFile(null);
+      e.target.reset();
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function addNotice(e) {
+    e.preventDefault();
+    setStatus(null);
+    setBusy("notice");
+    const { error } = await createAnnouncement(notice);
+    setBusy("");
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setStatus({ type: "success", text: "Announcement published." });
+      setNotice(EMPTY_NOTICE);
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function addAssignment(e) {
+    e.preventDefault();
+    setStatus(null);
+    setBusy("assignment");
+    const { error } = await createAssignment(assignment, assignmentFile);
+    setBusy("");
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setStatus({ type: "success", text: "Assignment reminder posted." });
+      setAssignment(EMPTY_ASSIGNMENT);
+      setAssignmentFile(null);
+      e.target.reset();
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function deleteAssignment(item) {
+    if (!confirm(`Delete assignment "${item.title}"?`)) return;
+    const { error } = await removeAssignment(item);
+    if (error) return setStatus({ type: "error", text: error.message });
+    setStatus({ type: "success", text: "Assignment deleted." });
+    await loadAll({ preserveSuccess: true });
+  }
+
+  async function deleteLesson(id) {
+    if (!confirm("Delete this lesson from the timetable?")) return;
+    const { error } = await removeLesson(id);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "Lesson deleted." });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function deleteMaterial(item) {
+    if (!confirm(`Delete "${item.title}" and its file?`)) return;
+    const { error } = await removeMaterialItem(item);
+    if (error) return setStatus({ type: "error", text: error.message });
+    setStatus({ type: "success", text: "Material deleted." });
+    await loadAll({ preserveSuccess: true });
+  }
+
+  async function deleteNotice(id) {
+    if (!confirm("Delete this announcement?")) return;
+    const { error } = await removeAnnouncement(id);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "Announcement deleted." });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function handleClearLogs() {
+    if (usageLogs.length === 0) return;
+    if (!confirm("Delete all login and download usage logs?")) return;
+    const { error } = await clearUsageLogs();
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "All login and usage logs deleted." });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function handleDeleteSingleLog(id) {
+    const { error } = await deleteUsageLog(id);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "Log entry deleted." });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function toggleReviewStatus(review) {
+    const next = review.status === "reviewed" ? "new" : "reviewed";
+    const { error } = await markStudentReviewStatus(review.id, next);
+    if (error) setStatus({ type: "error", text: error.message });
+    else await loadAll({ preserveSuccess: true });
+  }
+
+  async function handleDeleteReview(id) {
+    if (!confirm("Delete this student review / request?")) return;
+    const { error } = await deleteStudentReview(id);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "Review deleted." });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  function downloadUsageCsv() {
+    if (usageLogs.length === 0) {
+      return setStatus({ type: "error", text: "No usage records available to download yet." });
+    }
+    const headers = ["Timestamp", "Admission Number", "Role", "Event", "Details"];
+    const rows = usageLogs.map((u) => [
+      new Date(u.created_at).toISOString(),
+      u.admission_number,
+      u.role,
+      u.event_type,
+      u.details || ""
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(escapeCsvCell).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `dekut-ds-portal-usage-${getLocalDateString()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <main className="page">
+      <header className="page-head">
+        <p className="eyebrow">PORTAL CONTROL CENTRE</p>
+        <h1>Administrator dashboard</h1>
+        <p className="muted">
+          Manage weekly timetable slots, course units, materials, assignments, class notices, and student reviews.
+        </p>
+      </header>
+
+      <div className="stats-row">
+        <div className="stat-card">
+          <span>Weekly Classes</span>
+          <strong>{lessons.length}</strong>
+        </div>
+        <div className="stat-card">
+          <span>Materials & Assignments</span>
+          <strong>{materials.length + assignments.length}</strong>
+        </div>
+        <a className="stat-card interactive" href="#student-reviews">
+          <span>Student Reviews</span>
+          <strong>{reviews.length}</strong>
+        </a>
+        <Link className="stat-card interactive" to="/students">
+          <span>Approved Students →</span>
+          <strong>{studentCount}</strong>
+        </Link>
+      </div>
+
+      {status && <p className={status.type}>{status.text}</p>}
+
+      <section id="student-reviews" className="panel table-panel" style={{ marginTop: "16px" }}>
+        <div className="panel-title">
+          <div>
+            <h2>
+              Student reviews & change requests ({reviews.length})
+              {reviews.some((r) => r.status === "new") && (
+                <span className="status-badge live" style={{ marginLeft: "10px" }}>
+                  {reviews.filter((r) => r.status === "new").length} New
+                </span>
+              )}
+            </h2>
+            <small className="muted">
+              Messages submitted by students about reviews and requested changes.
+            </small>
+          </div>
+          <button
+            type="button"
+            className="button button-outline small"
+            onClick={() => loadAll()}
+          >
+            Refresh
+          </button>
+        </div>
+        {reviews.length === 0 ? (
+          <p className="muted">No student reviews or change requests yet.</p>
+        ) : (
+          <div className="manage-list">
+            {reviews.map((r) => (
+              <div className="manage-row" key={r.id}>
+                <div>
+                  <b>
+                    [{r.category}] {r.subject}
+                  </b>
+                  <small>
+                    From <strong>{r.admission_number}</strong> ·{" "}
+                    {new Date(r.created_at).toLocaleString()} ·{" "}
+                    <span className={`status-badge ${r.status === "new" ? "live" : "past"}`}>
+                      {r.status === "new" ? "New" : "Reviewed"}
+                    </span>
+                  </small>
+                  <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{r.message}</p>
+                </div>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => toggleReviewStatus(r)}
+                  >
+                    {r.status === "reviewed" ? "Mark new" : "Mark reviewed"}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => handleDeleteReview(r.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="admin-grid">
+        <section className="panel" ref={lessonFormRef}>
+          <h2>{editingLessonId ? "Edit timetable slot" : "Add weekly timetable slot (Mon–Fri)"}</h2>
+          <form onSubmit={saveLesson}>
+            <label>Day of week</label>
+            <select
+              value={lesson.day_of_week}
+              onChange={(e) => setLesson({ ...lesson, day_of_week: e.target.value })}
+            >
+              {WEEKDAYS.map((day) => (
+                <option key={day} value={day}>
+                  {day}
+                </option>
+              ))}
+            </select>
+            <label>Lesson / unit title</label>
+            <input
+              required
+              value={lesson.title}
+              onChange={(e) => setLesson({ ...lesson, title: e.target.value })}
+              placeholder="e.g. CDS 2201 · Machine Learning"
+            />
+            <label>Lecturer</label>
+            <input
+              required
+              value={lesson.lecturer}
+              onChange={(e) => setLesson({ ...lesson, lecturer: e.target.value })}
+              placeholder="e.g. Dr. Grace Wanjiku"
+            />
+            <div className="two-inputs">
+              <div>
+                <label>Start time</label>
+                <input
+                  type="time"
+                  required
+                  value={lesson.start_time}
+                  onChange={(e) => setLesson({ ...lesson, start_time: e.target.value })}
+                />
+              </div>
+              <div>
+                <label>End time</label>
+                <input
+                  type="time"
+                  required
+                  value={lesson.end_time}
+                  onChange={(e) => setLesson({ ...lesson, end_time: e.target.value })}
+                />
+              </div>
+            </div>
+            <label>Venue</label>
+            <input
+              value={lesson.venue}
+              onChange={(e) => setLesson({ ...lesson, venue: e.target.value })}
+              placeholder="e.g. Resource Centre Lab 2 / Online"
+            />
+            <label>Additional details</label>
+            <textarea
+              value={lesson.description}
+              onChange={(e) => setLesson({ ...lesson, description: e.target.value })}
+            />
+            <div className="topbar-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="button" disabled={busy === "lesson"}>
+                {busy === "lesson"
+                  ? "Saving…"
+                  : editingLessonId
+                    ? "Save changes"
+                    : "Add to weekly timetable"}
+              </button>
+              {editingLessonId && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={cancelEditLesson}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
+
+        <section className="panel">
+          <h2>Post assignment reminder</h2>
+          <form onSubmit={addAssignment}>
+            <label>Assignment title</label>
+            <input
+              required
+              value={assignment.title}
+              onChange={(e) => setAssignment({ ...assignment, title: e.target.value })}
+              placeholder="e.g. CAT 1 Regression Problem Set"
+            />
+            <div className="two-inputs">
+              <div>
+                <label>Unit / course</label>
+                <input
+                  value={assignment.unit}
+                  onChange={(e) => setAssignment({ ...assignment, unit: e.target.value })}
+                  placeholder="e.g. CDS 2104"
+                />
+              </div>
+              <div>
+                <label>Lecturer (optional)</label>
+                <input
+                  value={assignment.lecturer}
+                  onChange={(e) => setAssignment({ ...assignment, lecturer: e.target.value })}
+                  placeholder="e.g. Dr. Grace Wanjiku"
+                />
+              </div>
+            </div>
+            <div className="two-inputs">
+              <div>
+                <label>Due date</label>
+                <input
+                  type="date"
+                  required
+                  value={assignment.due_date}
+                  onChange={(e) => setAssignment({ ...assignment, due_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <label>Due time (optional)</label>
+                <input
+                  type="time"
+                  value={assignment.due_time}
+                  onChange={(e) => setAssignment({ ...assignment, due_time: e.target.value })}
+                />
+              </div>
+            </div>
+            <label>Instructions / reminder</label>
+            <textarea
+              rows="3"
+              value={assignment.instructions}
+              onChange={(e) => setAssignment({ ...assignment, instructions: e.target.value })}
+              placeholder="Explain what to submit and where..."
+            />
+            <label>Attach assignment photo or PDF (optional)</label>
+            <input
+              type="file"
+              accept="image/*,.pdf,application/pdf"
+              onChange={(e) => setAssignmentFile(e.target.files?.[0] || null)}
+            />
+            {assignmentFile && (
+              <small className="muted" style={{ display: "block", marginBottom: "8px" }}>
+                Attached: <strong>{assignmentFile.name}</strong> ({formatFileSize(assignmentFile.size)})
+              </small>
+            )}
+            <button className="button" disabled={busy === "assignment"}>
+              {busy === "assignment" ? "Posting…" : "Post assignment reminder"}
+            </button>
+          </form>
+        </section>
+
+        <section className="panel">
+          <h2>Create a course unit</h2>
+          <form onSubmit={handleCreateUnit}>
+            <label>Unit name</label>
+            <input
+              required
+              value={unitForm.name}
+              onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })}
+              placeholder="e.g. Intro to Data Science"
+            />
+            <label>Unit code (optional)</label>
+            <input
+              value={unitForm.code}
+              onChange={(e) => setUnitForm({ ...unitForm, code: e.target.value })}
+              placeholder="e.g. CDS 2101"
+            />
+            <label>Description (optional)</label>
+            <textarea
+              rows="3"
+              value={unitForm.description}
+              onChange={(e) => setUnitForm({ ...unitForm, description: e.target.value })}
+              placeholder="Brief overview of what students will find in this unit..."
+            />
+            <button className="button" disabled={busy === "unit"}>
+              {busy === "unit" ? "Creating…" : "Create unit"}
+            </button>
+          </form>
+        </section>
+
+        <section className="panel" ref={materialFormRef}>
+          <h2>Upload course material</h2>
+          <form onSubmit={uploadMaterial}>
+            <label>Course unit</label>
+            <select
+              value={material.unit_id}
+              onChange={(e) => {
+                const chosen = units.find((u) => u.id === e.target.value);
+                setMaterial({
+                  ...material,
+                  unit_id: e.target.value,
+                  unit: chosen ? chosen.name : ""
+                });
+              }}
+            >
+              <option value="">General (no specific unit)</option>
+              {units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.code ? `${u.code} · ` : ""}
+                  {u.name}
+                </option>
+              ))}
+            </select>
+            <label>Material title</label>
+            <input
+              required
+              value={material.title}
+              onChange={(e) => setMaterial({ ...material, title: e.target.value })}
+              placeholder="e.g. Week 1 Introduction Slides"
+            />
+            <label>Description</label>
+            <textarea
+              value={material.description}
+              onChange={(e) => setMaterial({ ...material, description: e.target.value })}
+            />
+            <label>Attach file (PDF, DOCX, PPTX, IPYNB, CSV, ZIP)</label>
+            <label
+              className={`dropzone ${dragOver ? "dragover" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) setFile(dropped);
+              }}
+            >
+              <input
+                type="file"
+                className="sr-file"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
+              {file ? (
+                <span>
+                  <strong>{file.name}</strong> ({formatFileSize(file.size)})
+                </span>
+              ) : (
+                <span>Drop a file here or click to browse</span>
+              )}
+            </label>
+            <button className="button" disabled={busy === "material"}>
+              {busy === "material" ? "Uploading…" : "Upload and publish"}
+            </button>
+          </form>
+        </section>
+
+        <section className="panel admin-panel-wide">
+          <h2>Post class change / announcement</h2>
+          <form onSubmit={addNotice}>
+            <label>Announcement title</label>
+            <input
+              required
+              value={notice.title}
+              onChange={(e) => setNotice({ ...notice, title: e.target.value })}
+              placeholder="e.g. Monday CDS 2104 moved to Lab 1"
+            />
+            <label>Message</label>
+            <textarea
+              required
+              rows="5"
+              value={notice.body}
+              onChange={(e) => setNotice({ ...notice, body: e.target.value })}
+              placeholder="Share rescheduled times, room changes, or class cancellations..."
+            />
+            <button className="button" disabled={busy === "notice"}>
+              {busy === "notice" ? "Publishing…" : "Publish announcement"}
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <section className="panel table-panel">
+        <div className="panel-title">
+          <div>
+            <h2>Portal usage ({usageLogs.length})</h2>
+            <small className="muted">
+              Tracks sign-ins and material downloads by admission number.
+            </small>
+          </div>
+          <div className="topbar-actions">
+            <button type="button" className="button button-outline small" onClick={() => loadAll()}>
+              Refresh
+            </button>
+            <button type="button" className="button small" onClick={downloadUsageCsv}>
+              Download Usage (CSV)
+            </button>
+            <button
+              type="button"
+              className="button button-outline small"
+              disabled={usageLogs.length === 0}
+              onClick={handleClearLogs}
+              style={{ color: "#b42318", borderColor: "#f0b7b2" }}
+            >
+              Delete login logs
+            </button>
+          </div>
+        </div>
+        {usageLogs.length === 0 ? (
+          <p className="muted">
+            No usage recorded yet. Entries appear when an admission number signs in or a file is downloaded.
+          </p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Admission Number</th>
+                  <th>Role</th>
+                  <th>Event</th>
+                  <th>Details</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {usageLogs.map((u) => (
+                  <tr key={u.id}>
+                    <td>{new Date(u.created_at).toLocaleString()}</td>
+                    <td>{u.admission_number}</td>
+                    <td>{u.role}</td>
+                    <td>{u.event_type}</td>
+                    <td>{u.details || "—"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => handleDeleteSingleLog(u.id)}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <div className="panel-title">
+          <h2>Default weekly timetable ({lessons.length})</h2>
+          <button
+            type="button"
+            className="button button-outline small"
+            onClick={() => downloadTimetablePdf(lessons)}
+          >
+            Download Timetable (PDF)
+          </button>
+        </div>
+        {lessons.length === 0 ? (
+          <p className="muted">No weekly lessons published yet.</p>
+        ) : (
+          <div className="manage-list">
+            {lessons.map((l) => (
+              <div className="manage-row" key={l.id}>
+                <div>
+                  <b>{l.title}</b>
+                  <small>
+                    {l.day_of_week} · {l.start_time?.slice(0, 5)}–{l.end_time?.slice(0, 5)} ·{" "}
+                    {l.lecturer || "Lecturer TBA"} · {l.venue || "Venue TBA"}
+                  </small>
+                </div>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => startEditLesson(l)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => deleteLesson(l.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <h2>Posted assignments ({assignments.length})</h2>
+        {assignments.length === 0 ? (
+          <p className="muted">No assignments posted yet.</p>
+        ) : (
+          <div className="manage-list">
+            {assignments.map((a) => (
+              <div className="manage-row" key={a.id}>
+                <div>
+                  <b>{a.title}</b>
+                  <small>
+                    {a.unit || "General"}
+                    {a.lecturer ? ` · ${a.lecturer}` : ""} · Due {a.due_date}
+                    {a.due_time ? ` ${a.due_time.slice(0, 5)}` : ""}
+                    {a.file_name ? ` · ${a.file_name}` : ""}
+                  </small>
+                </div>
+                <button className="text-button" onClick={() => deleteAssignment(a)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <h2>Course units ({units.length})</h2>
+        {units.length === 0 ? (
+          <p className="muted">No units created yet. Create a unit like "Intro to Data Science" above.</p>
+        ) : (
+          <div className="manage-list">
+            {units.map((u) => {
+              const count = materials.filter(
+                (m) =>
+                  m.unit_id === u.id ||
+                  (m.unit || "").trim().toLowerCase() === u.name.trim().toLowerCase()
+              ).length;
+              return (
+                <div className="manage-row" key={u.id}>
+                  <div>
+                    <b>
+                      {u.code ? `${u.code} · ` : ""}
+                      {u.name}
+                    </b>
+                    <small>
+                      {count} material{count === 1 ? "" : "s"}
+                      {u.description ? ` · ${u.description}` : ""}
+                    </small>
+                  </div>
+                  <div className="topbar-actions">
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => selectUnitForUpload(u)}
+                    >
+                      Upload here
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => handleDeleteUnit(u)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <h2>Published materials ({materials.length})</h2>
+        {materials.length === 0 ? (
+          <p className="muted">No materials uploaded yet.</p>
+        ) : (
+          <div className="manage-list">
+            {materials.map((m) => (
+              <div className="manage-row" key={m.id}>
+                <div>
+                  <b>{m.title}</b>
+                  <small>
+                    {m.unit || "General"} · {m.file_name}
+                  </small>
+                </div>
+                <button className="text-button" onClick={() => deleteMaterial(m)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <h2>Published announcements ({notices.length})</h2>
+        {notices.length === 0 ? (
+          <p className="muted">No announcements published yet.</p>
+        ) : (
+          <div className="manage-list">
+            {notices.map((n) => (
+              <div className="manage-row" key={n.id}>
+                <div>
+                  <b>{n.title}</b>
+                  <small>{new Date(n.created_at).toLocaleString()}</small>
+                </div>
+                <button className="text-button" onClick={() => deleteNotice(n.id)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

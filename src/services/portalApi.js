@@ -1,0 +1,971 @@
+import { supabase } from "../supabase";
+import {
+  ADMIN_ADMISSION,
+  ADMIN_EMAIL,
+  WEEKDAYS,
+  getLocalDateString,
+  isAdminAdmission,
+  isAdminIdentity,
+  isValidDataScienceAdmission,
+  normalizeAdmissionNumber,
+  normalizeEmail
+} from "../utils/validation";
+
+export const isLiveSupabase = Boolean(supabase);
+const PORTAL_SESSION_KEY = "dkut_ds_portal_session";
+
+function offsetDate(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return getLocalDateString(d);
+}
+
+const initialDemoState = () => ({
+  session: null,
+  approved_students: [
+    {
+      id: "demo-admin-1",
+      email: ADMIN_EMAIL,
+      admission_number: ADMIN_ADMISSION,
+      role: "admin"
+    },
+    {
+      id: "demo-stu-2",
+      email: "jane.kamau@students.dkut.ac.ke",
+      admission_number: "C041-01-0123/2026",
+      role: "student"
+    },
+    {
+      id: "demo-stu-3",
+      email: "brian.mwangi@students.dkut.ac.ke",
+      admission_number: "C041-01-0089/2024",
+      role: "student"
+    }
+  ],
+  usage_logs: [],
+  lessons: [
+    {
+      id: "demo-les-1",
+      title: "CDS 2104 · Statistical Learning & Regression",
+      day_of_week: "Monday",
+      lecturer: "Dr. Grace Wanjiku",
+      start_time: "08:00",
+      end_time: "10:00",
+      venue: "Resource Centre Lab 2",
+      description: "Bring laptops with Python & scikit-learn installed."
+    },
+    {
+      id: "demo-les-2",
+      title: "CDS 2201 · Data Engineering & SQL Pipelines",
+      day_of_week: "Monday",
+      lecturer: "Mr. Samuel Karanja",
+      start_time: "14:00",
+      end_time: "16:00",
+      venue: "Science Complex Room B14",
+      description: "Normalization, indexing, and ETL lab walkthrough."
+    },
+    {
+      id: "demo-les-3",
+      title: "CDS 2302 · Applied Machine Learning",
+      day_of_week: "Tuesday",
+      lecturer: "Dr. Peter Njoroge",
+      start_time: "10:00",
+      end_time: "12:00",
+      venue: "Engineering Block Room 302",
+      description: "Cross-validation and hyperparameter tuning."
+    },
+    {
+      id: "demo-les-4",
+      title: "CDS 2204 · Probability & Stochastic Processes",
+      day_of_week: "Wednesday",
+      lecturer: "Prof. Anne Muthoni",
+      start_time: "08:00",
+      end_time: "10:00",
+      venue: "Lecture Theatre 4",
+      description: "Markov chains and Bayesian inference."
+    },
+    {
+      id: "demo-les-5",
+      title: "CDS 2305 · Big Data & Cloud Computing",
+      day_of_week: "Thursday",
+      lecturer: "Mr. Samuel Karanja",
+      start_time: "11:00",
+      end_time: "13:00",
+      venue: "Resource Centre Lab 1",
+      description: "Spark DataFrames and distributed joins."
+    },
+    {
+      id: "demo-les-6",
+      title: "CDS 2108 · Data Visualization & Storytelling",
+      day_of_week: "Friday",
+      lecturer: "Dr. Grace Wanjiku",
+      start_time: "09:00",
+      end_time: "11:00",
+      venue: "Science Complex Room A02",
+      description: "Interactive dashboards and visual encoding."
+    }
+  ],
+  assignments: [
+    {
+      id: "demo-asg-1",
+      title: "CAT 1: Linear & Ridge Regression Notebook",
+      unit: "CDS 2104 · Statistical Learning",
+      lecturer: "Dr. Grace Wanjiku",
+      due_date: offsetDate(2),
+      due_time: "17:00",
+      instructions: "Complete parts A–C in Python and submit your PDF report + notebook.",
+      file_path: null,
+      file_name: null,
+      created_at: new Date().toISOString()
+    }
+  ],
+  student_reviews: [],
+  units: [
+    {
+      id: "demo-unit-1",
+      name: "Intro to Data Science",
+      code: "CDS 2101",
+      description: "Foundations, Python basics, exploratory analysis, and data ethics.",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "demo-unit-2",
+      name: "Statistical Learning",
+      code: "CDS 2104",
+      description: "Regression, regularization, and statistical inference.",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "demo-unit-3",
+      name: "Data Engineering",
+      code: "CDS 2201",
+      description: "SQL pipelines, normalization, and ETL labs.",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "demo-unit-4",
+      name: "Machine Learning",
+      code: "CDS 2302",
+      description: "Supervised and unsupervised models and evaluation.",
+      created_at: new Date().toISOString()
+    }
+  ],
+  materials: [
+    {
+      id: "demo-mat-1",
+      title: "Week 4: Linear & Ridge Regression Notes",
+      unit: "Statistical Learning",
+      unit_id: "demo-unit-2",
+      description: "Lecture slides + Python notebook exercises",
+      file_path: "demo/week4-regression.pdf",
+      file_name: "week4-regression.pdf",
+      created_at: new Date().toISOString(),
+      demoContent:
+        "DeKUT BSc Data Science - Week 4 Statistical Learning Summary\n\nTopics:\n1. Ordinary Least Squares\n2. Ridge & Lasso Regularization\n3. Bias-Variance Tradeoff\n"
+    },
+    {
+      id: "demo-mat-2",
+      title: "SQL Window Functions Lab Dataset",
+      unit: "Data Engineering",
+      description: "Practice queries and sample schema",
+      file_path: "demo/window-functions.sql",
+      file_name: "window-functions.sql",
+      created_at: new Date(Date.now() - 86400000).toISOString(),
+      demoContent:
+        "-- DeKUT Data Science Lab\nSELECT student_id, unit_code, score, RANK() OVER (PARTITION BY unit_code ORDER BY score DESC) FROM results;\n"
+    },
+    {
+      id: "demo-mat-3",
+      title: "Model Evaluation Slides",
+      unit: "Machine Learning",
+      description: "ROC-AUC, precision-recall, and confusion matrices",
+      file_path: "demo/model-evaluation.pptx",
+      file_name: "model-evaluation.pptx",
+      created_at: new Date(Date.now() - 172800000).toISOString(),
+      demoContent: "DeKUT Data Science - Model Evaluation Slide Summary\n"
+    }
+  ],
+  announcements: [
+    {
+      id: "demo-ann-1",
+      title: "Welcome to the DeKUT Data Science Portal",
+      body: "All class timetables and lecture files are posted here. Check the Timetable tab before each session for room updates.",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "demo-ann-2",
+      title: "CAT 1 Dataset Submission Reminder",
+      body: "Download the Week 4 regression starter pack from Materials and submit your notebook before Friday 5:00 PM.",
+      created_at: new Date(Date.now() - 72000000).toISOString()
+    }
+  ]
+});
+
+let demoState = initialDemoState();
+const portalListeners = new Set();
+
+function loadStoredSession() {
+  try {
+    const raw = window.localStorage.getItem(PORTAL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const cleanAdmission = normalizeAdmissionNumber(parsed?.profile?.admission_number);
+    if (!isValidDataScienceAdmission(cleanAdmission)) {
+      return null;
+    }
+    const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
+    const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(parsed?.profile?.email);
+    return {
+      user: { id: cleanAdmission, email: cleanEmail },
+      profile: {
+        id: cleanAdmission,
+        email: cleanEmail,
+        admission_number: cleanAdmission,
+        role
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredSession(session) {
+  try {
+    if (session) {
+      window.localStorage.setItem(PORTAL_SESSION_KEY, JSON.stringify(session));
+    } else {
+      window.localStorage.removeItem(PORTAL_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+let activePortalSession = loadStoredSession();
+
+function notifyPortal(nextSession) {
+  activePortalSession = nextSession;
+  demoState.session = nextSession;
+  saveStoredSession(nextSession);
+  portalListeners.forEach((fn) => fn(nextSession));
+}
+
+export function subscribePortalAuth(cb) {
+  portalListeners.add(cb);
+  return () => portalListeners.delete(cb);
+}
+
+export function getPortalSession() {
+  return activePortalSession;
+}
+
+function pushDemoUsage(email, admissionNumber, role, eventType, details) {
+  demoState.usage_logs.unshift({
+    id: `demo-log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    email,
+    admission_number: admissionNumber,
+    role,
+    event_type: eventType,
+    details,
+    created_at: new Date().toISOString()
+  });
+}
+
+export function demoQuickLogin(role = "student") {
+  const user =
+    role === "admin"
+      ? demoState.approved_students.find((s) => isAdminIdentity(s.email, s.admission_number))
+      : demoState.approved_students.find((s) => !isAdminIdentity(s.email, s.admission_number));
+
+  const resolvedRole = isAdminIdentity(user.email, user.admission_number) ? "admin" : "student";
+  const nextSession = {
+    user: { id: user.id, email: user.email },
+    profile: {
+      id: user.id,
+      email: user.email,
+      admission_number: user.admission_number,
+      role: resolvedRole
+    }
+  };
+  pushDemoUsage(user.email, user.admission_number, resolvedRole, "login", "Signed in (preview)");
+  notifyPortal(nextSession);
+  return { role: resolvedRole, error: null };
+}
+
+export async function signInWithAdmission(admission) {
+  const cleanAdmission = normalizeAdmissionNumber(admission);
+
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return {
+      error: {
+        message: "Enter a valid Data Science admission number (C041-01-XXXX/YYYY)."
+      }
+    };
+  }
+
+  const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
+  const cleanEmail = role === "admin" ? ADMIN_EMAIL : "";
+  const nextSession = {
+    user: { id: cleanAdmission, email: cleanEmail },
+    profile: {
+      id: cleanAdmission,
+      email: cleanEmail,
+      admission_number: cleanAdmission,
+      role
+    }
+  };
+
+  if (supabase) {
+    // Best-effort usage log in Supabase (never blocks direct format-validated sign-in).
+    try {
+      await supabase.rpc("check_login_and_record_usage", {
+        p_email: cleanEmail,
+        p_admission: cleanAdmission
+      });
+    } catch {
+      // Ignore network/RPC errors so login always succeeds when format is valid.
+    }
+  } else {
+    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", "Portal login");
+  }
+
+  notifyPortal(nextSession);
+  return { error: null, role };
+}
+
+export async function signOutPortal() {
+  notifyPortal(null);
+  return { error: null };
+}
+
+export async function listLessons({ dayOfWeek = null, limit = null } = {}) {
+  if (supabase) {
+    const { data, error } = await supabase.rpc("portal_list_lessons");
+    if (error) return { data: null, error };
+    let rows = data || [];
+    if (dayOfWeek) rows = rows.filter((l) => l.day_of_week === dayOfWeek);
+    if (limit) rows = rows.slice(0, limit);
+    return { data: rows, error: null };
+  }
+  let data = [...demoState.lessons];
+  if (dayOfWeek) data = data.filter((l) => l.day_of_week === dayOfWeek);
+  data.sort((a, b) => {
+    const dayDiff = WEEKDAYS.indexOf(a.day_of_week) - WEEKDAYS.indexOf(b.day_of_week);
+    if (dayDiff !== 0) return dayDiff;
+    return `${a.start_time}`.localeCompare(`${b.start_time}`);
+  });
+  if (limit) data = data.slice(0, limit);
+  return { data, error: null };
+}
+
+function requireAdminProfile() {
+  const profile = activePortalSession?.profile;
+  if (
+    !profile ||
+    profile.role !== "admin" ||
+    !isAdminAdmission(profile.admission_number)
+  ) {
+    return {
+      admin: null,
+      error: { message: "Only the designated portal administrator can perform this action." }
+    };
+  }
+  return {
+    admin: {
+      ...profile,
+      email: ADMIN_EMAIL
+    },
+    error: null
+  };
+}
+
+export async function createLesson(lesson) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_create_lesson", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_title: lesson.title.trim(),
+      p_day_of_week: lesson.day_of_week,
+      p_lecturer: (lesson.lecturer || "").trim(),
+      p_start_time: lesson.start_time,
+      p_end_time: lesson.end_time,
+      p_venue: (lesson.venue || "").trim(),
+      p_description: (lesson.description || "").trim()
+    });
+  }
+  demoState.lessons.push({
+    id: `demo-les-${Date.now()}`,
+    title: lesson.title.trim(),
+    day_of_week: lesson.day_of_week,
+    lecturer: (lesson.lecturer || "").trim(),
+    start_time: lesson.start_time,
+    end_time: lesson.end_time,
+    venue: (lesson.venue || "").trim(),
+    description: (lesson.description || "").trim()
+  });
+  return { error: null };
+}
+
+export async function updateLesson(id, lesson) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_update_lesson", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id,
+      p_title: lesson.title.trim(),
+      p_day_of_week: lesson.day_of_week,
+      p_lecturer: (lesson.lecturer || "").trim(),
+      p_start_time: lesson.start_time,
+      p_end_time: lesson.end_time,
+      p_venue: (lesson.venue || "").trim(),
+      p_description: (lesson.description || "").trim()
+    });
+  }
+  demoState.lessons = demoState.lessons.map((l) =>
+    l.id === id
+      ? {
+          ...l,
+          title: lesson.title.trim(),
+          day_of_week: lesson.day_of_week,
+          lecturer: (lesson.lecturer || "").trim(),
+          start_time: lesson.start_time,
+          end_time: lesson.end_time,
+          venue: (lesson.venue || "").trim(),
+          description: (lesson.description || "").trim()
+        }
+      : l
+  );
+  return { error: null };
+}
+
+export async function removeLesson(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_lesson", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  demoState.lessons = demoState.lessons.filter((l) => l.id !== id);
+  return { error: null };
+}
+
+export async function listUnits() {
+  if (supabase) {
+    return supabase.rpc("portal_list_units");
+  }
+  const sorted = [...demoState.units].sort((a, b) => a.name.localeCompare(b.name));
+  return { data: sorted, error: null };
+}
+
+export async function createUnit(unit) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: null, error: authError };
+
+  const name = String(unit?.name || "").trim();
+  if (!name) return { data: null, error: { message: "Unit name is required." } };
+
+  if (supabase) {
+    return supabase.rpc("admin_create_unit", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_name: name,
+      p_code: String(unit?.code || "").trim(),
+      p_description: String(unit?.description || "").trim()
+    });
+  }
+
+  const exists = demoState.units.some((u) => u.name.toLowerCase() === name.toLowerCase());
+  if (exists) return { data: null, error: { message: "A unit with that name already exists." } };
+
+  const created = {
+    id: `demo-unit-${Date.now()}`,
+    name,
+    code: String(unit?.code || "").trim(),
+    description: String(unit?.description || "").trim(),
+    created_at: new Date().toISOString()
+  };
+  demoState.units.push(created);
+  return { data: [created], error: null };
+}
+
+export async function removeUnit(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_unit", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  demoState.units = demoState.units.filter((u) => u.id !== id);
+  demoState.materials = demoState.materials.map((m) =>
+    m.unit_id === id ? { ...m, unit_id: null } : m
+  );
+  return { error: null };
+}
+
+export async function listMaterials() {
+  if (supabase) {
+    return supabase.rpc("portal_list_materials");
+  }
+  return { data: [...demoState.materials], error: null };
+}
+
+export async function uploadMaterialItem(meta, file) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  const unitId = meta.unit_id || null;
+  const unitName = String(meta.unit || "").trim();
+
+  if (supabase) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = `${crypto.randomUUID()}-${safeName}`;
+    const { error: uploadError } = await supabase.storage.from("materials").upload(path, file);
+    if (uploadError) return { error: uploadError };
+
+    const { error } = await supabase.rpc("admin_create_material", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_title: meta.title.trim(),
+      p_unit: unitName,
+      p_description: meta.description.trim(),
+      p_file_path: path,
+      p_file_name: file.name,
+      p_unit_id: unitId
+    });
+    if (error) {
+      await supabase.storage.from("materials").remove([path]);
+      return { error };
+    }
+    return { error: null };
+  }
+
+  const blobUrl = URL.createObjectURL(file);
+  demoState.materials.unshift({
+    id: `demo-mat-${Date.now()}`,
+    title: meta.title.trim(),
+    unit: unitName,
+    unit_id: unitId,
+    description: meta.description.trim(),
+    file_path: blobUrl,
+    file_name: file.name,
+    created_at: new Date().toISOString(),
+    blobUrl
+  });
+  return { error: null };
+}
+
+export async function removeMaterialItem(item) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    const { error } = await supabase.rpc("admin_delete_material", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: item.id
+    });
+    if (error) return { error };
+    await supabase.storage.from("materials").remove([item.file_path]);
+    return { error: null };
+  }
+  demoState.materials = demoState.materials.filter((m) => m.id !== item.id);
+  return { error: null };
+}
+
+export async function recordMaterialDownload(item, profile) {
+  if (supabase) {
+    if (!profile?.admission_number) return;
+    try {
+      await supabase.from("usage_logs").insert({
+        email: profile.email || "",
+        admission_number: profile.admission_number,
+        role: profile.role || "student",
+        event_type: "material_download",
+        details: item.file_name || item.title
+      });
+    } catch {
+      // Ignore usage-log failures during file download.
+    }
+    return;
+  }
+  if (profile?.admission_number) {
+    pushDemoUsage(
+      profile.email || "",
+      profile.admission_number,
+      profile.role || "student",
+      "material_download",
+      item.file_name || item.title
+    );
+  }
+}
+
+export async function downloadMaterialItem(item, profile = null) {
+  if (supabase) {
+    const { data, error } = await supabase.storage
+      .from("materials")
+      .createSignedUrl(item.file_path, 60, { download: item.file_name || true });
+    if (error) return { error };
+    await recordMaterialDownload(item, profile);
+    const a = document.createElement("a");
+    a.href = data.signedUrl;
+    a.download = item.file_name || "learning-material";
+    a.target = "_blank";
+    a.rel = "noreferrer";
+    a.click();
+    return { error: null };
+  }
+
+  await recordMaterialDownload(item, profile);
+  const href =
+    item.blobUrl ||
+    URL.createObjectURL(
+      new Blob([item.demoContent || `${item.title}\n`], { type: "text/plain;charset=utf-8" })
+    );
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = item.file_name || "learning-material.txt";
+  a.click();
+  return { error: null };
+}
+
+export async function listAnnouncements({ limit = null } = {}) {
+  if (supabase) {
+    const { data, error } = await supabase.rpc("portal_list_announcements");
+    if (error) return { data: null, error };
+    const rows = data || [];
+    return { data: limit ? rows.slice(0, limit) : rows, error: null };
+  }
+  const data = limit ? demoState.announcements.slice(0, limit) : [...demoState.announcements];
+  return { data, error: null };
+}
+
+export async function listAssignments({ limit = null } = {}) {
+  if (supabase) {
+    const { data, error } = await supabase.rpc("portal_list_assignments");
+    if (error) return { data: null, error };
+    let rows = data || [];
+    if (limit) rows = rows.slice(0, limit);
+    const enriched = await Promise.all(
+      rows.map(async (item) => {
+        if (!item.file_path) return item;
+        const { data: signed } = await supabase.storage
+          .from("materials")
+          .createSignedUrl(item.file_path, 3600);
+        return { ...item, signed_url: signed?.signedUrl || null };
+      })
+    );
+    return { data: enriched, error: null };
+  }
+  let rows = [...demoState.assignments].sort((a, b) =>
+    `${a.due_date}${a.due_time || ""}`.localeCompare(`${b.due_date}${b.due_time || ""}`)
+  );
+  if (limit) rows = rows.slice(0, limit);
+  return { data: rows, error: null };
+}
+
+export async function createAssignment(meta, file = null) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    let path = null;
+    let fileName = null;
+    if (file) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      path = `assignments/${crypto.randomUUID()}-${safeName}`;
+      fileName = file.name;
+      const { error: uploadError } = await supabase.storage.from("materials").upload(path, file);
+      if (uploadError) return { error: uploadError };
+    }
+
+    const { error } = await supabase.rpc("admin_create_assignment", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_title: meta.title.trim(),
+      p_unit: (meta.unit || "").trim(),
+      p_lecturer: (meta.lecturer || "").trim(),
+      p_due_date: meta.due_date,
+      p_due_time: meta.due_time || null,
+      p_instructions: (meta.instructions || "").trim(),
+      p_file_path: path,
+      p_file_name: fileName
+    });
+    if (error && path) {
+      await supabase.storage.from("materials").remove([path]);
+    }
+    return { error };
+  }
+
+  const blobUrl = file ? URL.createObjectURL(file) : null;
+  demoState.assignments.unshift({
+    id: `demo-asg-${Date.now()}`,
+    title: meta.title.trim(),
+    unit: (meta.unit || "").trim(),
+    lecturer: (meta.lecturer || "").trim(),
+    due_date: meta.due_date,
+    due_time: meta.due_time || null,
+    instructions: (meta.instructions || "").trim(),
+    file_path: blobUrl,
+    file_name: file ? file.name : null,
+    signed_url: blobUrl,
+    created_at: new Date().toISOString()
+  });
+  return { error: null };
+}
+
+export async function removeAssignment(item) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    const { error } = await supabase.rpc("admin_delete_assignment", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: item.id
+    });
+    if (error) return { error };
+    if (item.file_path) {
+      await supabase.storage.from("materials").remove([item.file_path]);
+    }
+    return { error: null };
+  }
+  demoState.assignments = demoState.assignments.filter((a) => a.id !== item.id);
+  return { error: null };
+}
+
+export async function downloadAssignmentFile(item, profile = null) {
+  if (!item?.file_path) return { error: null };
+  return downloadMaterialItem(item, profile);
+}
+
+export async function createAnnouncement(notice) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_create_announcement", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_title: notice.title.trim(),
+      p_body: notice.body.trim()
+    });
+  }
+  demoState.announcements.unshift({
+    id: `demo-ann-${Date.now()}`,
+    title: notice.title.trim(),
+    body: notice.body.trim(),
+    created_at: new Date().toISOString()
+  });
+  return { error: null };
+}
+
+export async function removeAnnouncement(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_announcement", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  demoState.announcements = demoState.announcements.filter((a) => a.id !== id);
+  return { error: null };
+}
+
+export async function listApprovedStudents() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: [], error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_list_approved_students", {
+      p_email: admin.email,
+      p_admission: admin.admission_number
+    });
+  }
+  return { data: [...demoState.approved_students], error: null };
+}
+
+export async function insertApprovedStudents(entries) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_insert_approved_students", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_entries: entries
+    });
+  }
+  for (const entry of entries) {
+    const dup = demoState.approved_students.some(
+      (s) =>
+        normalizeEmail(s.email) === normalizeEmail(entry.email) ||
+        normalizeAdmissionNumber(s.admission_number) === normalizeAdmissionNumber(entry.admission_number)
+    );
+    if (dup) {
+      return { error: { message: `Duplicate email or admission number: ${entry.admission_number}` } };
+    }
+  }
+  entries.forEach((entry, idx) => {
+    demoState.approved_students.push({
+      id: `demo-stu-${Date.now()}-${idx}`,
+      email: entry.email,
+      admission_number: entry.admission_number,
+      role: isAdminIdentity(entry.email, entry.admission_number) ? "admin" : "student"
+    });
+  });
+  return { error: null };
+}
+
+export async function deleteApprovedStudent(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_approved_student", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  const target = demoState.approved_students.find((s) => s.id === id);
+  if (target && isAdminIdentity(target.email, target.admission_number)) {
+    return { error: { message: "The designated portal admin cannot be removed." } };
+  }
+  demoState.approved_students = demoState.approved_students.filter((s) => s.id !== id);
+  return { error: null };
+}
+
+export async function listUsageLogs() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: [], error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_list_usage_logs", {
+      p_email: admin.email,
+      p_admission: admin.admission_number
+    });
+  }
+  return { data: [...demoState.usage_logs], error: null };
+}
+
+export async function clearUsageLogs() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_clear_usage_logs", {
+      p_email: admin.email,
+      p_admission: admin.admission_number
+    });
+  }
+  demoState.usage_logs = [];
+  return { error: null };
+}
+
+export async function deleteUsageLog(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_usage_log", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  demoState.usage_logs = demoState.usage_logs.filter((u) => u.id !== id);
+  return { error: null };
+}
+
+export async function submitStudentReview({ category, subject, message }, profile) {
+  const admission = normalizeAdmissionNumber(profile?.admission_number);
+  if (!isValidDataScienceAdmission(admission)) {
+    return { error: { message: "Sign in with a valid admission number first." } };
+  }
+  if (!String(subject || "").trim() || !String(message || "").trim()) {
+    return { error: { message: "Subject and message are required." } };
+  }
+
+  if (supabase) {
+    return supabase.rpc("submit_student_review", {
+      p_admission: admission,
+      p_category: (category || "Review").trim(),
+      p_subject: subject.trim(),
+      p_message: message.trim()
+    });
+  }
+
+  demoState.student_reviews.unshift({
+    id: `demo-rev-${Date.now()}`,
+    admission_number: admission,
+    category: (category || "Review").trim(),
+    subject: subject.trim(),
+    message: message.trim(),
+    status: "new",
+    created_at: new Date().toISOString()
+  });
+  return { error: null };
+}
+
+export async function listStudentReviews() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: [], error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_list_reviews", {
+      p_email: admin.email,
+      p_admission: admin.admission_number
+    });
+  }
+  return { data: [...demoState.student_reviews], error: null };
+}
+
+export async function markStudentReviewStatus(id, status) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_mark_review_status", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id,
+      p_status: status
+    });
+  }
+  demoState.student_reviews = demoState.student_reviews.map((r) =>
+    r.id === id ? { ...r, status } : r
+  );
+  return { error: null };
+}
+
+export async function deleteStudentReview(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_review", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  demoState.student_reviews = demoState.student_reviews.filter((r) => r.id !== id);
+  return { error: null };
+}

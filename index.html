@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#173b65" />
+    <title>DATA SCIENCE AND ANALYTICS DeKUT</title>
+  </head>
+  <body>
+    <div id="root">
+      <style>
+        @keyframes dsFallbackFade {
+          to { opacity: 1; }
+        }
+        .ds-fallback {
+          min-height: 100vh;
+          display: grid;
+          place-items: center;
+          padding: 24px;
+          margin: 0;
+          font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+          background: linear-gradient(135deg, #0f2744, #173b65 55%, #1e5b88);
+          color: #18283d;
+          opacity: 0;
+          animation: dsFallbackFade 0.25s ease 0.35s forwards;
+        }
+        .ds-fallback-card {
+          max-width: 520px;
+          background: #ffffff;
+          border-radius: 20px;
+          padding: 32px;
+          box-shadow: 0 20px 50px rgba(8, 22, 40, 0.3);
+        }
+        .ds-fallback-badge {
+          display: inline-block;
+          background: #e7f2fc;
+          color: #1769aa;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          padding: 6px 12px;
+          border-radius: 999px;
+          margin-bottom: 14px;
+        }
+        .ds-fallback-card h1 {
+          margin: 0 0 10px;
+          font-size: 24px;
+          color: #102a43;
+        }
+        .ds-fallback-card p {
+          margin: 0 0 14px;
+          line-height: 1.6;
+          color: #486581;
+          font-size: 15px;
+        }
+        .ds-fallback-code {
+          display: block;
+          background: #0f172a;
+          color: #e2e8f0;
+          padding: 12px 14px;
+          border-radius: 10px;
+          font-family: Consolas, monospace;
+          font-size: 14px;
+          margin: 12px 0 16px;
+        }
+      </style>
+      <div class="ds-fallback">
+        <div class="ds-fallback-card">
+          <span class="ds-fallback-badge">DEKUT DATA SCIENCE PORTAL</span>
+          <h1>Start the portal dev server</h1>
+          <p>
+            This is a React + Vite application, so opening <code>index.html</code> directly as a file
+            cannot run JSX modules.
+          </p>
+          <p>Run this in your project terminal, then open the local URL shown (usually <strong>http://localhost:5173</strong>):</p>
+          <code class="ds-fallback-code">npm run dev</code>
+          <p style="margin-bottom: 0; font-size: 13px;">
+            For live hosting, deploy with <code>npm run build</code> on Cloudflare Pages, Vercel, or Netlify.
+          </p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

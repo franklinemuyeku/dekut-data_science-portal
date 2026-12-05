@@ -1,0 +1,195 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { listAnnouncements, listAssignments, listLessons } from "../services/portalApi";
+import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
+import {
+  getAssignmentStatus,
+  getLessonStatus,
+  getTargetTimetableDay
+} from "../utils/validation";
+
+export default function Dashboard({ profile }) {
+  const [lessons, setLessons] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [notices, setNotices] = useState([]);
+
+  const { day: targetDay, isWeekend, todayName } = getTargetTimetableDay();
+
+  useEffect(() => {
+    listLessons({ dayOfWeek: targetDay }).then(({ data }) => setLessons(data || []));
+    listAssignments({ limit: 3 }).then(({ data }) => setAssignments(data || []));
+    listAnnouncements({ limit: 3 }).then(({ data }) => setNotices(data || []));
+  }, [targetDay]);
+
+  const nextLesson = lessons[0];
+  const nextStatus = nextLesson ? getLessonStatus(nextLesson) : null;
+  const heroPhoto = CAMPUS_PHOTOS[0];
+
+  return (
+    <main className="page">
+      <section
+        className="welcome"
+        style={{
+          backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.62), rgba(15, 23, 42, 0.62)), url(${heroPhoto.src})`
+        }}
+      >
+        <div className="welcome-content">
+          <p className="eyebrow light">
+            {isWeekend
+              ? `${todayName.toUpperCase()} · MONDAY SCHEDULE PREVIEW`
+              : `${todayName.toUpperCase()} · DAILY BRIEFING`}
+          </p>
+          <h1>{profile?.admission_number || "Student"}</h1>
+          <p>
+            {nextLesson
+              ? `${isWeekend ? "Next Monday" : "Next up"}: ${nextLesson.title}${nextLesson.lecturer ? ` · ${nextLesson.lecturer}` : ""} (${nextLesson.start_time?.slice(0, 5)}–${nextLesson.end_time?.slice(0, 5)} · ${nextLesson.venue || "Venue TBA"})`
+              : `No classes scheduled for ${targetDay}. Review notices and assignment deadlines below.`}
+          </p>
+          {nextStatus && (
+            <span className={`status-badge ${nextStatus.tone} on-dark`}>{nextStatus.label}</span>
+          )}
+        </div>
+        <div className="welcome-day-box" aria-hidden="true">
+          <span>{targetDay.slice(0, 3).toUpperCase()}</span>
+          <strong>{lessons.length}</strong>
+          <small>{lessons.length === 1 ? "Class" : "Classes"}</small>
+        </div>
+      </section>
+
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">WORKSPACE</p>
+          <h2>Quick access</h2>
+        </div>
+      </div>
+
+      <div className="quick-grid">
+        <Link className="quick-card" to="/timetable">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </span>
+          <b>Timetable</b>
+          <small>Monday–Friday schedule & PDF export</small>
+        </Link>
+        <Link className="quick-card" to="/assignments">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="9" y1="15" x2="15" y2="15" />
+            </svg>
+          </span>
+          <b>Assignments</b>
+          <small>Deadlines, photos & PDF sheets</small>
+        </Link>
+        <Link className="quick-card" to="/materials">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+          </span>
+          <b>Materials</b>
+          <small>Unit folders, slides & datasets</small>
+        </Link>
+        <Link className="quick-card" to="/feedback">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+          </span>
+          <b>Write to Admin</b>
+          <small>Send reviews & schedule requests</small>
+        </Link>
+      </div>
+
+      <div className="content-grid">
+        <section className="panel">
+          <div className="panel-title">
+            <h2>
+              {isWeekend ? "Monday's planned lessons" : `Today (${targetDay}) planned lessons`}
+            </h2>
+            <Link to="/timetable">Full week</Link>
+          </div>
+          {lessons.length ? (
+            lessons.map((x) => {
+              const lessonState = getLessonStatus(x);
+              return (
+                <article className="list-row" key={x.id}>
+                  <div className="date-chip">{x.day_of_week?.slice(0, 3).toUpperCase()}</div>
+                  <div className="grow">
+                    <b>{x.title}</b>
+                    <small>
+                      {x.start_time?.slice(0, 5)} – {x.end_time?.slice(0, 5)}
+                      {x.lecturer ? ` · ${x.lecturer}` : ""} ·{" "}
+                      {x.venue || "Venue to be confirmed"}
+                    </small>
+                  </div>
+                  <span className={`status-badge ${lessonState.tone}`}>{lessonState.label}</span>
+                </article>
+              );
+            })
+          ) : (
+            <p className="muted">No default classes scheduled for {targetDay}.</p>
+          )}
+        </section>
+
+        <section className="panel">
+          <div className="panel-title">
+            <h2>Class changes & notices</h2>
+            <Link to="/announcements">View all</Link>
+          </div>
+          {notices.length ? (
+            notices.map((n) => (
+              <article className="notice-row" key={n.id}>
+                <b>{n.title}</b>
+                <small>{new Date(n.created_at).toLocaleDateString()}</small>
+                <p>{n.body}</p>
+              </article>
+            ))
+          ) : (
+            <p className="muted">No class changes or announcements yet.</p>
+          )}
+        </section>
+      </div>
+
+      <section className="panel table-panel">
+        <div className="panel-title">
+          <h2>Assignment reminders</h2>
+          <Link to="/assignments">View all</Link>
+        </div>
+        {assignments.length ? (
+          assignments.map((a) => {
+            const st = getAssignmentStatus(a);
+            return (
+              <article className="list-row" key={a.id}>
+                <div className="date-chip">
+                  {new Date(`${a.due_date}T00:00:00`).toLocaleDateString("en", {
+                    day: "2-digit",
+                    month: "short"
+                  })}
+                </div>
+                <div className="grow">
+                  <b>{a.title}</b>
+                  <small>
+                    {a.unit || "General"}
+                    {a.lecturer ? ` · ${a.lecturer}` : ""}
+                    {a.due_time ? ` · Due ${a.due_time.slice(0, 5)}` : ""}
+                    {a.file_name ? ` · Attachment: ${a.file_name}` : ""}
+                  </small>
+                </div>
+                <span className={`status-badge ${st.tone}`}>{st.label}</span>
+              </article>
+            );
+          })
+        ) : (
+          <p className="muted">No assignment reminders posted yet.</p>
+        )}
+      </section>
+    </main>
+  );
+}

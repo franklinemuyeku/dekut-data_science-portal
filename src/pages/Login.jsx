@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  demoQuickLogin,
+  isLiveSupabase,
+  signInWithAdmission
+} from "../services/portalApi";
+import {
+  ADMISSION_NUMBER_EXAMPLE,
+  extractAdmissionYear,
+  isValidDataScienceAdmission,
+  validateAdmissionNumber
+} from "../utils/validation";
+
+export default function Login() {
+  const [admission, setAdmission] = useState("");
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
+
+  const admissionOk = isValidDataScienceAdmission(admission);
+  const detectedYear = extractAdmissionYear(admission);
+
+  async function submit(e) {
+    e.preventDefault();
+    setStatus(null);
+
+    const admissionError = validateAdmissionNumber(admission);
+    if (admissionError) return setStatus({ type: "error", text: admissionError });
+
+    setBusy(true);
+    const result = await signInWithAdmission(admission);
+    setBusy(false);
+
+    if (result.error) {
+      setStatus({ type: "error", text: result.error.message });
+      return;
+    }
+
+    navigate(result.role === "admin" ? "/admin" : "/dashboard");
+  }
+
+  function handleQuickDemo(role) {
+    const res = demoQuickLogin(role);
+    navigate(res.role === "admin" ? "/admin" : "/dashboard");
+  }
+
+  return (
+    <main className="auth-wrap">
+      <section className="auth-card">
+        <div className="logo-mark">DS</div>
+        <p className="eyebrow">DATA SCIENCE AND ANALYTICS DeKUT</p>
+        <h1>Student & Admin Sign in</h1>
+        <p className="muted">
+          Enter your Data Science admission number (any year) to enter the portal.
+        </p>
+
+        <form onSubmit={submit}>
+          <label>Data Science student admission number</label>
+          <input
+            required
+            value={admission}
+            onChange={(e) => setAdmission(e.target.value)}
+            placeholder={ADMISSION_NUMBER_EXAMPLE}
+          />
+
+          <div className="live-checks" aria-live="polite">
+            <span className={`check-pill ${admissionOk ? "ok" : "warn"}`}>
+              {admissionOk ? `✓ C041-01 (${detectedYear})` : "• C041-01-XXXX/YYYY"}
+            </span>
+          </div>
+
+          <button className="button full" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+
+        {status && <p className={status.type}>{status.text}</p>}
+
+        {!isLiveSupabase && (
+          <div className="demo-box">
+            <p className="demo-box-title">Quick preview login:</p>
+            <div className="demo-box-actions">
+              <button
+                type="button"
+                className="button button-outline small"
+                onClick={() => handleQuickDemo("student")}
+              >
+                Preview as Student
+              </button>
+              <button
+                type="button"
+                className="button small"
+                onClick={() => handleQuickDemo("admin")}
+              >
+                Preview as Admin
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
