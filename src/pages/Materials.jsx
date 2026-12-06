@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { downloadMaterialItem, listMaterials, listUnits } from "../services/portalApi";
+import { downloadMaterialsCatalogPdf, groupMaterialsByUnit } from "../utils/materialsPdf";
 
 function getFileBadge(fileName) {
   const parts = String(fileName || "").split(".");
@@ -11,8 +12,9 @@ function getFileBadge(fileName) {
 export default function Materials({ profile }) {
   const [unitsList, setUnitsList] = useState([]);
   const [materials, setMaterials] = useState([]);
-  const [query, setQuery] = useState("");
-  const [unitFilter, setUnitFilter] = useState("ALL");
+  const [selectedUnitKey, setSelectedUnitKey] = useState(null); // null = show units first; "ALL" = all materials; or unit.name.toLowerCase()
+  const [unitQuery, setUnitQuery] = useState("");
+  const [materialQuery, setMaterialQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -26,33 +28,38 @@ export default function Materials({ profile }) {
     });
   }, []);
 
-  const unitTabs = useMemo(() => {
-    const map = new Map();
-    unitsList.forEach((u) => {
-      map.set(u.name.trim(), u);
-    });
-    materials.forEach((m) => {
-      const name = m.unit?.trim() || "General";
-      if (!map.has(name)) {
-        map.set(name, { id: m.unit_id || name, name, code: "", description: "" });
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [unitsList, materials]);
-
-  const activeUnit = useMemo(
-    () => unitTabs.find((u) => u.name === unitFilter) || null,
-    [unitTabs, unitFilter]
+  const unitGroups = useMemo(
+    () => groupMaterialsByUnit(unitsList, materials),
+    [unitsList, materials]
   );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return materials.filter((m) => {
+  const visibleUnitGroups = useMemo(() => {
+    const q = unitQuery.trim().toLowerCase();
+    if (!q) return unitGroups;
+    return unitGroups.filter(
+      (g) =>
+        g.name.toLowerCase().includes(q) ||
+        g.code.toLowerCase().includes(q) ||
+        g.description.toLowerCase().includes(q)
+    );
+  }, [unitGroups, unitQuery]);
+
+  const activeGroup = useMemo(() => {
+    if (!selectedUnitKey || selectedUnitKey === "ALL") return null;
+    return unitGroups.find((g) => g.name.toLowerCase() === selectedUnitKey) || null;
+  }, [unitGroups, selectedUnitKey]);
+
+  const filteredMaterials = useMemo(() => {
+    const source =
+      selectedUnitKey === "ALL"
+        ? materials
+        : activeGroup
+          ? activeGroup.materials
+          : [];
+    const q = materialQuery.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter((m) => {
       const unitName = m.unit?.trim() || "General";
-      if (unitFilter !== "ALL" && unitName.toLowerCase() !== unitFilter.toLowerCase()) {
-        return false;
-      }
-      if (!q) return true;
       return (
         m.title.toLowerCase().includes(q) ||
         unitName.toLowerCase().includes(q) ||
@@ -60,7 +67,17 @@ export default function Materials({ profile }) {
         (m.file_name || "").toLowerCase().includes(q)
       );
     });
-  }, [materials, query, unitFilter]);
+  }, [selectedUnitKey, activeGroup, materials, materialQuery]);
+
+  function openUnit(unitName) {
+    setSelectedUnitKey(unitName.toLowerCase());
+    setMaterialQuery("");
+  }
+
+  function backToUnits() {
+    setSelectedUnitKey(null);
+    setMaterialQuery("");
+  }
 
   async function download(item) {
     setErrorMsg("");
@@ -70,91 +87,184 @@ export default function Materials({ profile }) {
 
   return (
     <main className="page">
-      <header className="page-head">
-        <p className="eyebrow">COURSE UNITS & STUDY LIBRARY</p>
-        <h1>Learning materials</h1>
-        <p className="muted">
-          Select a unit to view all lecture notes, slides, datasets, notebooks, and revision files for that unit.
-        </p>
-      </header>
-
-      <div className="pill-tabs">
+      <header className="page-head page-head-row">
+        <div>
+          <p className="eyebrow">COURSE UNITS & STUDY LIBRARY</p>
+          <h1>Learning materials</h1>
+          <p className="muted">
+            {selectedUnitKey === null
+              ? "Choose a course unit first to search and download its materials."
+              : selectedUnitKey === "ALL"
+                ? "Browsing all course materials across every unit."
+                : `Searching inside ${activeGroup?.code ? `${activeGroup.code} · ` : ""}${activeGroup?.name || "unit"}.`}
+          </p>
+        </div>
         <button
           type="button"
-          className={`pill ${unitFilter === "ALL" ? "active" : ""}`}
-          onClick={() => setUnitFilter("ALL")}
+          className="button button-outline"
+          disabled={loading || materials.length === 0}
+          onClick={() => downloadMaterialsCatalogPdf(unitsList, materials)}
         >
-          All units ({materials.length})
+          Download Materials List (PDF)
         </button>
-        {unitTabs.map((u) => {
-          const count = materials.filter(
-            (m) => (m.unit?.trim() || "General").toLowerCase() === u.name.toLowerCase()
-          ).length;
-          return (
-            <button
-              key={u.id || u.name}
-              type="button"
-              className={`pill ${unitFilter === u.name ? "active" : ""}`}
-              onClick={() => setUnitFilter(u.name)}
-            >
-              {u.code ? `${u.code} · ` : ""}
-              {u.name} ({count})
-            </button>
-          );
-        })}
-      </div>
+      </header>
 
-      {activeUnit && (activeUnit.code || activeUnit.description) && (
-        <section className="day-reminder-banner">
-          <div>
-            <h2>
-              {activeUnit.code ? `${activeUnit.code} · ` : ""}
-              {activeUnit.name}
-            </h2>
-            {activeUnit.description && <p>{activeUnit.description}</p>}
-          </div>
-        </section>
-      )}
+      {errorMsg && <p className="error">{errorMsg}</p>}
 
-      <section className="panel table-panel">
-        <div className="filter-bar single">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title, unit, or filename…"
-          />
-        </div>
-
-        {loading && <p className="muted">Loading materials…</p>}
-        {errorMsg && <p className="error">{errorMsg}</p>}
-
-        {filtered.map((m) => (
-          <article className="material-row" key={m.id}>
-            <div className="file-icon">{getFileBadge(m.file_name)}</div>
-            <div className="grow">
-              <b>{m.title}</b>
-              <small>
-                {m.unit || "General"} · {m.description || m.file_name} ·{" "}
-                {new Date(m.created_at).toLocaleDateString()}
-              </small>
+      {selectedUnitKey === null ? (
+        <section className="panel">
+          <div className="panel-title">
+            <div>
+              <h2>Course units ({unitGroups.length})</h2>
+              <small className="muted">Pick a unit to view and search its uploaded files.</small>
             </div>
-            <button className="button button-outline small" onClick={() => download(m)}>
-              Download
-            </button>
-          </article>
-        ))}
+            {materials.length > 0 && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  setSelectedUnitKey("ALL");
+                  setMaterialQuery("");
+                }}
+              >
+                Browse all {materials.length} materials →
+              </button>
+            )}
+          </div>
 
-        {!loading && !errorMsg && filtered.length === 0 && (
-          <p className="muted">
-            {materials.length === 0
-              ? "No materials have been uploaded yet."
-              : unitFilter !== "ALL"
-                ? `No materials uploaded under "${unitFilter}" yet.`
-                : "No materials match your search."}
-          </p>
-        )}
-      </section>
+          {unitGroups.length > 4 && (
+            <div className="filter-bar single" style={{ marginTop: "12px" }}>
+              <input
+                type="search"
+                value={unitQuery}
+                onChange={(e) => setUnitQuery(e.target.value)}
+                placeholder="Filter units by name or code…"
+              />
+            </div>
+          )}
+
+          {loading ? (
+            <p className="muted">Loading course units…</p>
+          ) : visibleUnitGroups.length === 0 ? (
+            <p className="muted">
+              {unitGroups.length === 0
+                ? "No course units or materials have been published yet."
+                : "No course units match your filter."}
+            </p>
+          ) : (
+            <div className="unit-grid">
+              {visibleUnitGroups.map((group) => (
+                <button
+                  key={group.id || group.name}
+                  type="button"
+                  className="unit-card"
+                  onClick={() => openUnit(group.name)}
+                >
+                  <div className="unit-card-top">
+                    {group.code ? (
+                      <span className="unit-code-badge">{group.code}</span>
+                    ) : (
+                      <span className="unit-code-badge muted-badge">UNIT</span>
+                    )}
+                    <span className="unit-count-badge">
+                      {group.materials.length}{" "}
+                      {group.materials.length === 1 ? "file" : "files"}
+                    </span>
+                  </div>
+                  <h3>{group.name}</h3>
+                  <p>
+                    {group.description ||
+                      (group.materials.length > 0
+                        ? `Contains ${group.materials.length} downloadable resource${group.materials.length === 1 ? "" : "s"}.`
+                        : "No materials uploaded in this unit yet.")}
+                  </p>
+                  <span className="unit-card-cta">Open unit & search →</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          <div className="unit-toolbar">
+            <button type="button" className="button button-outline small" onClick={backToUnits}>
+              ← Back to all units
+            </button>
+            <div className="pill-tabs" style={{ margin: 0 }}>
+              {unitGroups.map((g) => (
+                <button
+                  key={g.id || g.name}
+                  type="button"
+                  className={`pill ${selectedUnitKey === g.name.toLowerCase() ? "active" : ""}`}
+                  onClick={() => openUnit(g.name)}
+                >
+                  {g.code ? `${g.code} · ` : ""}
+                  {g.name} ({g.materials.length})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {activeGroup && (
+            <section className="day-reminder-banner">
+              <div>
+                <h2>
+                  {activeGroup.code ? `${activeGroup.code} · ` : ""}
+                  {activeGroup.name}
+                </h2>
+                <p>
+                  {activeGroup.description ||
+                    `${activeGroup.materials.length} material${activeGroup.materials.length === 1 ? "" : "s"} available in this unit.`}
+                </p>
+              </div>
+              <span className="status-badge upcoming">
+                {activeGroup.materials.length}{" "}
+                {activeGroup.materials.length === 1 ? "material" : "materials"}
+              </span>
+            </section>
+          )}
+
+          <section className="panel table-panel">
+            <div className="filter-bar single">
+              <input
+                type="search"
+                autoFocus
+                value={materialQuery}
+                onChange={(e) => setMaterialQuery(e.target.value)}
+                placeholder={
+                  activeGroup
+                    ? `Search inside ${activeGroup.name} by title, description, or filename…`
+                    : "Search across all materials by title, unit, or filename…"
+                }
+              />
+            </div>
+
+            {filteredMaterials.map((m) => (
+              <article className="material-row" key={m.id}>
+                <div className="file-icon">{getFileBadge(m.file_name)}</div>
+                <div className="grow">
+                  <b>{m.title}</b>
+                  <small>
+                    {m.unit || "General"} · {m.description || m.file_name} ·{" "}
+                    {new Date(m.created_at).toLocaleDateString()}
+                  </small>
+                </div>
+                <button className="button button-outline small" onClick={() => download(m)}>
+                  Download
+                </button>
+              </article>
+            ))}
+
+            {!loading && filteredMaterials.length === 0 && (
+              <p className="muted">
+                {materialQuery.trim()
+                  ? "No materials in this unit match your search."
+                  : "No materials have been uploaded under this unit yet."}
+              </p>
+            )}
+          </section>
+        </>
+      )}
     </main>
   );
 }

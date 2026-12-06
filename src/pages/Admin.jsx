@@ -27,6 +27,7 @@ import {
   uploadMaterialItem
 } from "../services/portalApi";
 import { downloadTimetablePdf } from "../utils/timetablePdf";
+import { downloadMaterialsCatalogPdf } from "../utils/materialsPdf";
 import { WEEKDAYS, getLocalDateString } from "../utils/validation";
 
 const EMPTY_LESSON = {
@@ -996,7 +997,17 @@ export default function Admin() {
       </section>
 
       <section className="panel table-panel">
-        <h2>Published materials ({materials.length})</h2>
+        <div className="panel-title">
+          <h2>Published materials ({materials.length})</h2>
+          <button
+            type="button"
+            className="button button-outline small"
+            disabled={materials.length === 0}
+            onClick={() => downloadMaterialsCatalogPdf(units, materials)}
+          >
+            Download Materials List (PDF)
+          </button>
+        </div>
         {materials.length === 0 ? (
           <p className="muted">No materials uploaded yet.</p>
         ) : (

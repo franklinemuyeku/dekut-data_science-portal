@@ -15,13 +15,19 @@ export default function Navbar({ profile }) {
   return (
     <header className="topbar">
       <NavLink className="brand" to={isMainAdmin ? "/admin" : "/dashboard"}>
-        DS <span>Student Portal</span>
+        <span className="brand-badge">DSA</span>
+        <span className="brand-text">
+          <span className="brand-title">DATA SCIENCE AND ANALYTICS PORTAL</span>
+          <span className="brand-sub">DeKUT · STUDENT PORTAL</span>
+        </span>
       </NavLink>
       <nav>
         <NavLink to="/dashboard">Home</NavLink>
         <NavLink to="/timetable">Timetable</NavLink>
+        <NavLink to="/assignments">Assignments</NavLink>
         <NavLink to="/materials">Materials</NavLink>
         <NavLink to="/announcements">Notices</NavLink>
+        <NavLink to="/feedback">Write to Admin</NavLink>
         {isMainAdmin && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="topbar-actions">
