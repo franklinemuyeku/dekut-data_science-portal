@@ -23,6 +23,7 @@ import {
   removeMaterialItem,
   removeUnit,
   updateLesson,
+  updateMaterialItem,
   uploadMaterialItem
 } from "../services/portalApi";
 import { downloadTimetablePdf } from "../utils/timetablePdf";
@@ -70,6 +71,7 @@ export default function Admin() {
   const [notice, setNotice] = useState(EMPTY_NOTICE);
   const [unitForm, setUnitForm] = useState(EMPTY_UNIT);
   const [material, setMaterial] = useState(EMPTY_MATERIAL);
+  const [editingMaterialItem, setEditingMaterialItem] = useState(null);
   const materialFormRef = useRef(null);
   const [file, setFile] = useState(null);
   const [dragOver, setDragOver] = useState(false);
@@ -121,8 +123,6 @@ export default function Admin() {
       materialsRes.error ||
       noticesRes.error ||
       reviewsRes.error ||
-      studentsRes.error ||
-      usageRes.error;
       studentsRes.error ||
       usageRes.error;
     if (firstError) {
@@ -220,10 +220,35 @@ export default function Admin() {
     materialFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  async function uploadMaterial(e) {
+  function startEditMaterial(item) {
+    const matchedUnit = units.find(
+      (u) =>
+        u.id === item.unit_id ||
+        u.name.trim().toLowerCase() === (item.unit || "").trim().toLowerCase()
+    );
+    setEditingMaterialItem(item);
+    setMaterial({
+      title: item.title || "",
+      unit_id: matchedUnit ? matchedUnit.id : "",
+      unit: matchedUnit ? matchedUnit.name : item.unit || "",
+      description: item.description || ""
+    });
+    setFile(null);
+    materialFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditMaterial() {
+    setEditingMaterialItem(null);
+    setMaterial(EMPTY_MATERIAL);
+    setFile(null);
+  }
+
+  async function saveMaterial(e) {
     e.preventDefault();
     setStatus(null);
-    if (!file) return setStatus({ type: "error", text: "Choose a file first." });
+    if (!editingMaterialItem && !file) {
+      return setStatus({ type: "error", text: "Choose a file first." });
+    }
 
     const selectedUnit = units.find((u) => u.id === material.unit_id);
     const payload = {
@@ -232,13 +257,23 @@ export default function Admin() {
     };
 
     setBusy("material");
-    const { error } = await uploadMaterialItem(payload, file);
+    const { error } = editingMaterialItem
+      ? await updateMaterialItem(editingMaterialItem, payload, file)
+      : await uploadMaterialItem(payload, file);
     setBusy("");
 
     if (error) {
       setStatus({ type: "error", text: error.message });
     } else {
-      setStatus({ type: "success", text: "Material uploaded and published." });
+      setStatus({
+        type: "success",
+        text: editingMaterialItem
+          ? file
+            ? "Material details updated and new file uploaded."
+            : "Material details updated."
+          : "Material uploaded and published."
+      });
+      setEditingMaterialItem(null);
       setMaterial((prev) => ({ ...EMPTY_MATERIAL, unit_id: prev.unit_id, unit: prev.unit }));
       setFile(null);
       e.target.reset();
@@ -650,8 +685,8 @@ export default function Admin() {
         </section>
 
         <section className="panel" ref={materialFormRef}>
-          <h2>Upload course material</h2>
-          <form onSubmit={uploadMaterial}>
+          <h2>{editingMaterialItem ? "Edit course material" : "Upload course material"}</h2>
+          <form onSubmit={saveMaterial}>
             <label>Course unit</label>
             <select
               value={material.unit_id}
@@ -684,7 +719,16 @@ export default function Admin() {
               value={material.description}
               onChange={(e) => setMaterial({ ...material, description: e.target.value })}
             />
-            <label>Attach file (PDF, DOCX, PPTX, IPYNB, CSV, ZIP)</label>
+            <label>
+              {editingMaterialItem
+                ? "Replace file (optional — leave empty to keep current file)"
+                : "Attach file (PDF, DOCX, PPTX, IPYNB, CSV, ZIP)"}
+            </label>
+            {editingMaterialItem && (
+              <small className="muted" style={{ display: "block" }}>
+                Current file: <strong>{editingMaterialItem.file_name}</strong>
+              </small>
+            )}
             <label
               className={`dropzone ${dragOver ? "dragover" : ""}`}
               onDragOver={(e) => {
@@ -709,12 +753,33 @@ export default function Admin() {
                   <strong>{file.name}</strong> ({formatFileSize(file.size)})
                 </span>
               ) : (
-                <span>Drop a file here or click to browse</span>
+                <span>
+                  {editingMaterialItem
+                    ? "Drop a new file here or click to replace"
+                    : "Drop a file here or click to browse"}
+                </span>
               )}
             </label>
-            <button className="button" disabled={busy === "material"}>
-              {busy === "material" ? "Uploading…" : "Upload and publish"}
-            </button>
+            <div className="topbar-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="button" disabled={busy === "material"}>
+                {busy === "material"
+                  ? "Saving…"
+                  : editingMaterialItem
+                    ? file
+                      ? "Save & re-upload"
+                      : "Save changes"
+                    : "Upload and publish"}
+              </button>
+              {editingMaterialItem && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={cancelEditMaterial}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </section>
 
@@ -944,9 +1009,22 @@ export default function Admin() {
                     {m.unit || "General"} · {m.file_name}
                   </small>
                 </div>
-                <button className="text-button" onClick={() => deleteMaterial(m)}>
-                  Delete
-                </button>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => startEditMaterial(m)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => deleteMaterial(m)}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>

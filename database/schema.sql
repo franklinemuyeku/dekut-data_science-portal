@@ -697,6 +697,44 @@ begin
 end;
 $$;
 
+create or replace function public.admin_update_material(
+  p_email text,
+  p_admission text,
+  p_id uuid,
+  p_title text,
+  p_unit text,
+  p_description text,
+  p_file_path text default null,
+  p_file_name text default null,
+  p_unit_id uuid default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  resolved_unit_name text;
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Administrator privileges required.';
+  end if;
+  resolved_unit_name := nullif(trim(coalesce(p_unit, '')), '');
+  if p_unit_id is not null and resolved_unit_name is null then
+    select name into resolved_unit_name from public.units where id = p_unit_id;
+  end if;
+  update public.materials
+  set
+    title = trim(p_title),
+    unit = resolved_unit_name,
+    unit_id = p_unit_id,
+    description = nullif(trim(coalesce(p_description, '')), ''),
+    file_path = coalesce(nullif(trim(coalesce(p_file_path, '')), ''), file_path),
+    file_name = coalesce(nullif(trim(coalesce(p_file_name, '')), ''), file_name)
+  where id = p_id;
+end;
+$$;
+
 create or replace function public.admin_delete_material(p_email text, p_admission text, p_id uuid)
 returns void
 language plpgsql
@@ -939,6 +977,8 @@ revoke all on function public.admin_delete_unit(text, text, uuid) from public;
 grant execute on function public.admin_delete_unit(text, text, uuid) to anon, authenticated;
 revoke all on function public.admin_create_material(text, text, text, text, text, text, text, uuid) from public;
 grant execute on function public.admin_create_material(text, text, text, text, text, text, text, uuid) to anon, authenticated;
+revoke all on function public.admin_update_material(text, text, uuid, text, text, text, text, text, uuid) from public;
+grant execute on function public.admin_update_material(text, text, uuid, text, text, text, text, text, uuid) to anon, authenticated;
 revoke all on function public.admin_delete_material(text, text, uuid) from public;
 grant execute on function public.admin_delete_material(text, text, uuid) to anon, authenticated;
 revoke all on function public.admin_create_announcement(text, text, text, text) from public;

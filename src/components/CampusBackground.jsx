@@ -7,7 +7,7 @@ export default function CampusBackground({ variant = "portal" }) {
   useEffect(() => {
     const timer = setInterval(() => {
       setIndex((prev) => (prev + 1) % CAMPUS_PHOTOS.length);
-    }, 6500);
+    }, 5500);
     return () => clearInterval(timer);
   }, []);
 

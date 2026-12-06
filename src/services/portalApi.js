@@ -568,6 +568,66 @@ export async function uploadMaterialItem(meta, file) {
   return { error: null };
 }
 
+export async function updateMaterialItem(existingItem, meta, newFile = null) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+  if (!existingItem?.id) return { error: { message: "Missing material ID." } };
+
+  const unitId = meta.unit_id || null;
+  const unitName = String(meta.unit || "").trim();
+
+  if (supabase) {
+    let nextPath = null;
+    let nextName = null;
+    if (newFile) {
+      const safeName = newFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      nextPath = `${crypto.randomUUID()}-${safeName}`;
+      nextName = newFile.name;
+      const { error: uploadError } = await supabase.storage.from("materials").upload(nextPath, newFile);
+      if (uploadError) return { error: uploadError };
+    }
+
+    const { error } = await supabase.rpc("admin_update_material", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: existingItem.id,
+      p_title: meta.title.trim(),
+      p_unit: unitName,
+      p_description: (meta.description || "").trim(),
+      p_file_path: nextPath,
+      p_file_name: nextName,
+      p_unit_id: unitId
+    });
+
+    if (error) {
+      if (nextPath) await supabase.storage.from("materials").remove([nextPath]);
+      return { error };
+    }
+
+    if (nextPath && existingItem.file_path && existingItem.file_path !== nextPath) {
+      await supabase.storage.from("materials").remove([existingItem.file_path]);
+    }
+    return { error: null };
+  }
+
+  const nextBlob = newFile ? URL.createObjectURL(newFile) : null;
+  demoState.materials = demoState.materials.map((m) =>
+    m.id === existingItem.id
+      ? {
+          ...m,
+          title: meta.title.trim(),
+          unit: unitName,
+          unit_id: unitId,
+          description: (meta.description || "").trim(),
+          file_path: nextBlob || m.file_path,
+          file_name: newFile ? newFile.name : m.file_name,
+          blobUrl: nextBlob || m.blobUrl
+        }
+      : m
+  );
+  return { error: null };
+}
+
 export async function removeMaterialItem(item) {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { error: authError };
