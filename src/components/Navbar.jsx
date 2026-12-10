@@ -1,15 +1,40 @@
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { signOutPortal } from "../services/portalApi";
+import {
+  disablePortalNotifications,
+  enablePortalNotifications,
+  getInstallAndAlertState,
+  promptInstallPortalApp,
+  subscribeInstallAndAlertState
+} from "../services/portalNotifications";
 import { isAdminIdentity } from "../utils/validation";
 
 export default function Navbar({ profile }) {
   const navigate = useNavigate();
+  const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
+
+  useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
+
   const isMainAdmin =
     profile?.role === "admin" && isAdminIdentity(profile?.email, profile?.admission_number);
 
   async function signOut() {
     await signOutPortal();
     navigate("/login");
+  }
+
+  async function toggleAlerts() {
+    if (pwaState.alertsEnabled) {
+      disablePortalNotifications();
+    } else {
+      const res = await enablePortalNotifications();
+      if (!res.ok && res.reason === "denied") {
+        window.alert(
+          "Notifications are blocked by your browser. Open browser site settings and allow Notifications for this app, then tap Enable Alerts again."
+        );
+      }
+    }
   }
 
   return (
@@ -31,6 +56,32 @@ export default function Navbar({ profile }) {
         {isMainAdmin && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="topbar-actions">
+        {pwaState.canInstall && (
+          <button
+            type="button"
+            className="button small"
+            onClick={promptInstallPortalApp}
+            title="Install DSA Portal app"
+          >
+            Install App
+          </button>
+        )}
+        {pwaState.notificationSupported && (
+          <button
+            type="button"
+            className={`button button-outline small alert-btn ${pwaState.alertsEnabled ? "active" : ""}`}
+            onClick={toggleAlerts}
+            title={
+              pwaState.permission === "denied"
+                ? "Notifications blocked in browser settings"
+                : pwaState.alertsEnabled
+                  ? "Phone notifications enabled (click to pause)"
+                  : "Enable lesson, due date, notice, and download alerts"
+            }
+          >
+            {pwaState.alertsEnabled ? "🔔 Alerts On" : "🔕 Enable Alerts"}
+          </button>
+        )}
         <span className="role-chip" title={profile?.email}>
           {isMainAdmin ? "ADMIN" : "STUDENT"} · {profile?.admission_number}
         </span>

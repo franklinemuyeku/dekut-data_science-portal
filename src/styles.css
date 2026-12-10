@@ -1849,3 +1849,38 @@ code {
         bottom: 12px;
     }
 }
+
+.pwa-banner {
+    position: relative;
+    z-index: 3;
+    background: var(--gold-soft);
+    border-bottom: 1px solid var(--gold-border);
+    color: var(--ink);
+    padding: 9px max(3vw, 18px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.pwa-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.pwa-install-box {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border-strong);
+}
+
+.alert-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+}

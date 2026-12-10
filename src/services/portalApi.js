@@ -1,4 +1,5 @@
 import { supabase } from "../supabase";
+import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
   ADMIN_ADMISSION,
   ADMIN_EMAIL,
@@ -785,6 +786,7 @@ export async function downloadMaterialItem(item, profile = null) {
     a.target = "_blank";
     a.rel = "noreferrer";
     a.click();
+    notifyMaterialDownloaded(item);
     return { error: null };
   }
 
@@ -798,6 +800,7 @@ export async function downloadMaterialItem(item, profile = null) {
   a.href = href;
   a.download = item.file_name || "learning-material.txt";
   a.click();
+  notifyMaterialDownloaded(item);
   return { error: null };
 }
 

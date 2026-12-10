@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   demoQuickLogin,
   isLiveSupabase,
   signInWithAdmission
 } from "../services/portalApi";
+import {
+  enablePortalNotifications,
+  getInstallAndAlertState,
+  promptInstallPortalApp,
+  subscribeInstallAndAlertState
+} from "../services/portalNotifications";
 import {
   ADMISSION_NUMBER_EXAMPLE,
   extractAdmissionYear,
@@ -19,7 +25,10 @@ export default function Login() {
   const [admission, setAdmission] = useState("");
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const navigate = useNavigate();
+
+  useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
 
   const firstNameOk = isValidFirstName(firstName);
   const admissionOk = isValidDataScienceAdmission(admission);
@@ -95,6 +104,33 @@ export default function Login() {
         </form>
 
         {status && <p className={status.type}>{status.text}</p>}
+
+        {(pwaState.canInstall ||
+          (pwaState.isInstalled && pwaState.notificationSupported && !pwaState.alertsEnabled)) && (
+          <div className="pwa-install-box">
+            <p className="demo-box-title">Mobile & Desktop App</p>
+            <div className="demo-box-actions">
+              {pwaState.canInstall && (
+                <button
+                  type="button"
+                  className="button small"
+                  onClick={promptInstallPortalApp}
+                >
+                  Install DSA App
+                </button>
+              )}
+              {pwaState.notificationSupported && !pwaState.alertsEnabled && (
+                <button
+                  type="button"
+                  className="button button-outline small"
+                  onClick={enablePortalNotifications}
+                >
+                  Enable Notifications
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {!isLiveSupabase && (
           <div className="demo-box">

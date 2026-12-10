@@ -1,10 +1,22 @@
-import { useEffect, useState } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import {
   getPortalSession,
   isLiveSupabase,
+  listAnnouncements,
+  listAssignments,
+  listLessons,
+  listMaterials,
   subscribePortalAuth
 } from "./services/portalApi";
+import {
+  checkPortalRemindersNow,
+  enablePortalNotifications,
+  getInstallAndAlertState,
+  initPortalPwa,
+  promptInstallPortalApp,
+  subscribeInstallAndAlertState
+} from "./services/portalNotifications";
 import { isAdminAdmission } from "./utils/validation";
 import Navbar from "./components/Navbar";
 import CampusBackground from "./components/CampusBackground";
@@ -24,6 +36,9 @@ import Students from "./pages/Students";
 export default function App() {
   const [session, setSession] = useState(() => getPortalSession());
   const [profile, setProfile] = useState(() => getPortalSession()?.profile || null);
+  const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
+  const [dismissedBanner, setDismissedBanner] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     return subscribePortalAuth((nextSession) => {
@@ -32,6 +47,43 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    initPortalPwa((route) => navigate(route));
+    return subscribeInstallAndAlertState(setPwaState);
+  }, [navigate]);
+
+  const syncPortalReminders = useCallback(async () => {
+    const [lessonsRes, assignmentsRes, materialsRes, noticesRes] = await Promise.all([
+      listLessons(),
+      listAssignments(),
+      listMaterials(),
+      listAnnouncements()
+    ]);
+    await checkPortalRemindersNow({
+      lessons: lessonsRes.data || [],
+      assignments: assignmentsRes.data || [],
+      materials: materialsRes.data || [],
+      announcements: noticesRes.data || []
+    });
+  }, []);
+
+  useEffect(() => {
+    syncPortalReminders();
+    const timer = setInterval(syncPortalReminders, 60000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        syncPortalReminders();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", syncPortalReminders);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", syncPortalReminders);
+    };
+  }, [syncPortalReminders, pwaState.alertsEnabled]);
+
   const protectedProps = { session, profile };
   const isAuthenticated = Boolean(session && profile);
   const isMainAdmin =
@@ -39,6 +91,24 @@ export default function App() {
     profile.role === "admin" &&
     isAdminAdmission(profile.admission_number);
   const homePath = isMainAdmin ? "/admin" : "/dashboard";
+
+  const showInstallPromptBanner =
+    isAuthenticated &&
+    !dismissedBanner &&
+    (pwaState.canInstall ||
+      (pwaState.isInstalled && pwaState.notificationSupported && pwaState.permission === "default"));
+
+  async function handleEnableAlertsBanner() {
+    const res = await enablePortalNotifications();
+    if (res.ok) {
+      await syncPortalReminders();
+      setDismissedBanner(true);
+    } else if (res.reason === "denied") {
+      window.alert(
+        "Notifications are blocked by your browser. Open browser site settings and allow Notifications for this app."
+      );
+    }
+  }
 
   return (
     <>
@@ -51,6 +121,47 @@ export default function App() {
         </div>
       )}
       {isAuthenticated && <Navbar profile={profile} />}
+      {showInstallPromptBanner && (
+        <div className="pwa-banner" role="region" aria-label="App installation and phone notifications">
+          <span>
+            {pwaState.isInstalled
+              ? "App installed! Turn on phone alerts for lesson reminders, assignment dues, notices, and downloaded materials."
+              : "Install the DSA Portal app on your phone or device for quick access and alerts."}
+          </span>
+          <div className="pwa-banner-actions">
+            {pwaState.canInstall && (
+              <button
+                type="button"
+                className="button small"
+                onClick={async () => {
+                  const res = await promptInstallPortalApp();
+                  if (res?.outcome === "accepted" && pwaState.notificationSupported) {
+                    await handleEnableAlertsBanner();
+                  }
+                }}
+              >
+                Install App
+              </button>
+            )}
+            {pwaState.notificationSupported && !pwaState.alertsEnabled && (
+              <button
+                type="button"
+                className="button button-outline small"
+                onClick={handleEnableAlertsBanner}
+              >
+                Enable Phone Alerts
+              </button>
+            )}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setDismissedBanner(true)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       <Routes>
         <Route path="/" element={<Navigate to={isAuthenticated ? homePath : "/login"} replace />} />
         <Route

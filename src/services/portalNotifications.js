@@ -1,0 +1,480 @@
+import { getLocalDateString, getScheduleBriefing, getTodayWeekdayName } from "../utils/validation.js";
+
+const ALERTS_ENABLED_KEY = "dsa_portal_notifications_enabled";
+const BASELINE_KEY = "dsa_portal_reminder_baseline_v1";
+const SENT_KEY = "dsa_portal_notified_events_v1";
+
+const stateListeners = new Set();
+let deferredInstallPrompt = null;
+let initialized = false;
+
+function detectStandalone() {
+  if (typeof window === "undefined") return false;
+  return Boolean(
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      window.navigator?.standalone === true
+  );
+}
+
+function detectIos() {
+  if (typeof navigator === "undefined") return false;
+  return /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+}
+
+function getPermissionState() {
+  if (typeof Notification === "undefined") return "unsupported";
+  return Notification.permission;
+}
+
+function readAlertsEnabledPref() {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ALERTS_ENABLED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeAlertsEnabledPref(enabled) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ALERTS_ENABLED_KEY, enabled ? "true" : "false");
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function getInstallAndAlertState() {
+  const permission = getPermissionState();
+  const isInstalled = detectStandalone();
+  return {
+    canInstall: Boolean(deferredInstallPrompt) && !isInstalled,
+    isInstalled,
+    isIos: detectIos(),
+    notificationSupported: permission !== "unsupported",
+    permission,
+    alertsEnabled: permission === "granted" && readAlertsEnabledPref()
+  };
+}
+
+function emitState() {
+  const snapshot = getInstallAndAlertState();
+  stateListeners.forEach((fn) => fn(snapshot));
+}
+
+export function subscribeInstallAndAlertState(listener) {
+  stateListeners.add(listener);
+  listener(getInstallAndAlertState());
+  return () => stateListeners.delete(listener);
+}
+
+async function getSwRegistration() {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (existing) return existing;
+    return await navigator.serviceWorker.ready;
+  } catch {
+    return null;
+  }
+}
+
+async function registerPeriodicReminderSync(reg) {
+  if (!reg || !("periodicSync" in reg)) return;
+  try {
+    if (navigator.permissions?.query) {
+      const status = await navigator.permissions.query({ name: "periodic-background-sync" });
+      if (status.state !== "granted") return;
+    }
+    await reg.periodicSync.register("dsa-portal-reminders", {
+      minInterval: 15 * 60 * 1000
+    });
+  } catch {
+    // Periodic background sync is only enabled by browsers on installed PWAs.
+  }
+}
+
+export function initPortalPwa(onNavigateRoute) {
+  if (typeof window === "undefined" || initialized) return;
+  initialized = true;
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((reg) => {
+        if (getInstallAndAlertState().alertsEnabled) {
+          registerPeriodicReminderSync(reg);
+        }
+      })
+      .catch(() => {});
+
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      if (event.data?.type === "PORTAL_NAVIGATE" && event.data.to && onNavigateRoute) {
+        onNavigateRoute(event.data.to);
+      }
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    emitState();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (getPermissionState() === "granted") {
+      writeAlertsEnabledPref(true);
+      getSwRegistration().then(registerPeriodicReminderSync);
+    }
+    emitState();
+  });
+
+  const media = window.matchMedia?.("(display-mode: standalone)");
+  if (media?.addEventListener) {
+    media.addEventListener("change", emitState);
+  }
+}
+
+export async function promptInstallPortalApp() {
+  if (!deferredInstallPrompt) {
+    return { outcome: "unavailable" };
+  }
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  await promptEvent.prompt();
+  const choice = await promptEvent.userChoice;
+  emitState();
+  return choice || { outcome: "dismissed" };
+}
+
+export async function showPortalNotification({ title, body, tag, to = "/dashboard", renotify = false }) {
+  if (typeof window === "undefined") return false;
+  if (getPermissionState() !== "granted") return false;
+  if (!readAlertsEnabledPref()) return false;
+
+  const options = {
+    body,
+    icon: "/pwa-192x192.png",
+    badge: "/pwa-192x192.png",
+    tag,
+    renotify,
+    data: { to }
+  };
+
+  try {
+    const reg = await getSwRegistration();
+    if (reg && typeof reg.showNotification === "function") {
+      await reg.showNotification(title, options);
+      return true;
+    }
+    if (typeof Notification !== "undefined") {
+      const n = new Notification(title, options);
+      n.onclick = () => {
+        window.focus();
+        window.location.assign(to);
+      };
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export async function enablePortalNotifications() {
+  if (typeof Notification === "undefined") {
+    return { ok: false, reason: "unsupported" };
+  }
+
+  let perm = Notification.permission;
+  if (perm === "default") {
+    perm = await Notification.requestPermission();
+  }
+
+  if (perm !== "granted") {
+    writeAlertsEnabledPref(false);
+    emitState();
+    return { ok: false, reason: perm };
+  }
+
+  writeAlertsEnabledPref(true);
+  const reg = await getSwRegistration();
+  await registerPeriodicReminderSync(reg);
+  emitState();
+
+  await showPortalNotification({
+    title: "DSA Portal Notifications Active",
+    body: "You'll receive alerts for classes, assignment dues, timetable changes, notices, and downloaded materials.",
+    tag: "dsa-alerts-enabled",
+    to: "/dashboard",
+    renotify: true
+  });
+
+  return { ok: true, reason: "granted" };
+}
+
+export function disablePortalNotifications() {
+  writeAlertsEnabledPref(false);
+  emitState();
+  syncReminderStateToSw();
+}
+
+function readJsonStorage(key, fallback) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key, value) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function buildLessonSignature(lesson) {
+  return [
+    lesson.title || "",
+    lesson.day_of_week || "",
+    String(lesson.start_time || "").slice(0, 5),
+    String(lesson.end_time || "").slice(0, 5),
+    lesson.venue || "",
+    lesson.lecturer || ""
+  ].join("|");
+}
+
+function getSupabaseRestConfig() {
+  const rawUrl =
+    typeof import.meta.env !== "undefined" ? import.meta.env.VITE_SUPABASE_URL?.trim() : "";
+  const url = rawUrl ? rawUrl.replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "") : "";
+  const anonKey =
+    typeof import.meta.env !== "undefined" ? import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || "" : "";
+  return { supabaseUrl: url, supabaseAnonKey: anonKey };
+}
+
+async function syncReminderStateToSw(baseline = null, sent = null) {
+  const reg = await getSwRegistration();
+  const worker = reg?.active || navigator.serviceWorker?.controller;
+  if (!worker) return;
+  const currentBaseline = baseline || readJsonStorage(BASELINE_KEY, {});
+  const currentSent = sent || readJsonStorage(SENT_KEY, {});
+  const { supabaseUrl, supabaseAnonKey } = getSupabaseRestConfig();
+
+  worker.postMessage({
+    type: "SYNC_PORTAL_REMINDER_STATE",
+    state: {
+      enabled: readAlertsEnabledPref() && getPermissionState() === "granted",
+      supabaseUrl,
+      supabaseAnonKey,
+      lessonSignatures: currentBaseline.lessonSignatures || null,
+      assignmentIds: currentBaseline.assignmentIds || null,
+      materialIds: currentBaseline.materialIds || null,
+      announcementIds: currentBaseline.announcementIds || null,
+      sent: currentSent
+    }
+  });
+}
+
+export async function checkPortalRemindersNow(
+  { lessons = [], assignments = [], materials = [], announcements = [] },
+  now = new Date()
+) {
+  const alertsActive = getPermissionState() === "granted" && readAlertsEnabledPref();
+  const todayStr = getLocalDateString(now);
+  const todayName = getTodayWeekdayName(now);
+
+  const baseline = readJsonStorage(BASELINE_KEY, null);
+  const sent = readJsonStorage(SENT_KEY, {});
+  const cutoff = now.getTime() - 3 * 24 * 60 * 60 * 1000;
+  for (const [k, ts] of Object.entries(sent)) {
+    if (ts < cutoff) delete sent[k];
+  }
+
+  async function notifyOnce(dedupeKey, payload) {
+    if (sent[dedupeKey]) return;
+    const delivered = await showPortalNotification(payload);
+    if (delivered) {
+      sent[dedupeKey] = now.getTime();
+    }
+  }
+
+  if (alertsActive) {
+    // 1. Lesson reminders (upcoming soon, starting now, and next-day evening summary)
+    for (const lesson of lessons) {
+      if (lesson.day_of_week !== todayName || !lesson.start_time) continue;
+      const startStr = String(lesson.start_time).slice(0, 5);
+      const endStr = String(lesson.end_time || "").slice(0, 5);
+      const start = new Date(`${todayStr}T${startStr}:00`);
+      if (Number.isNaN(start.getTime())) continue;
+
+      const minsUntil = Math.round((start.getTime() - now.getTime()) / 60000);
+      if (minsUntil >= 1 && minsUntil <= 20) {
+        await notifyOnce(`lesson-soon-${todayStr}-${lesson.id}`, {
+          title: `Lesson in ${minsUntil} min: ${lesson.title}`,
+          body: `${startStr}–${endStr} · ${lesson.venue || "Check timetable"}${lesson.lecturer ? ` · ${lesson.lecturer}` : ""}`,
+          tag: `lesson-soon-${lesson.id}`,
+          to: "/timetable"
+        });
+      } else if (minsUntil <= 0 && minsUntil >= -5 && !sent[`lesson-soon-${todayStr}-${lesson.id}`]) {
+        await notifyOnce(`lesson-now-${todayStr}-${lesson.id}`, {
+          title: `Lesson starting now: ${lesson.title}`,
+          body: `${startStr}–${endStr} · ${lesson.venue || "Check timetable"}`,
+          tag: `lesson-now-${lesson.id}`,
+          to: "/timetable"
+        });
+      }
+    }
+
+    const briefing = getScheduleBriefing(lessons, now);
+    if (briefing.rolledOverToNextDay && briefing.reminderLessons.length > 0) {
+      await notifyOnce(`lesson-tmrw-${todayStr}-${briefing.reminderDay}`, {
+        title: `Tomorrow (${briefing.reminderDay}): ${briefing.reminderLessons.length} class${briefing.reminderLessons.length === 1 ? "" : "es"}`,
+        body: briefing.reminderLessons
+          .slice(0, 3)
+          .map((l) => `${String(l.start_time || "").slice(0, 5)} ${l.title}`)
+          .join(" · "),
+        tag: `lesson-tmrw-${briefing.reminderDay}`,
+        to: "/timetable"
+      });
+    }
+
+    // 2. Assignment due reminders
+    const startOfToday = new Date(`${todayStr}T00:00:00`);
+    for (const a of assignments) {
+      if (!a.due_date) continue;
+      const timePart = a.due_time ? String(a.due_time).slice(0, 5) : "23:59";
+      const due = new Date(`${a.due_date}T${timePart}:00`);
+      if (Number.isNaN(due.getTime()) || now > due) continue;
+
+      const hoursLeft = (due.getTime() - now.getTime()) / 3600000;
+      if (a.due_date === todayStr && a.due_time && hoursLeft > 0 && hoursLeft <= 2) {
+        await notifyOnce(`asg-2h-${todayStr}-${a.id}`, {
+          title: `Assignment due very soon: ${a.title}`,
+          body: `${a.unit ? `${a.unit} · ` : ""}Due today at ${timePart}`,
+          tag: `asg-due-${a.id}`,
+          to: "/assignments"
+        });
+      } else if (a.due_date === todayStr) {
+        await notifyOnce(`asg-today-${todayStr}-${a.id}`, {
+          title: `Assignment due today: ${a.title}`,
+          body: `${a.unit ? `${a.unit} · ` : ""}Due at ${timePart}`,
+          tag: `asg-due-${a.id}`,
+          to: "/assignments"
+        });
+      } else {
+        const startOfDue = new Date(`${a.due_date}T00:00:00`);
+        const diffDays = Math.round((startOfDue.getTime() - startOfToday.getTime()) / 86400000);
+        if (diffDays === 1) {
+          await notifyOnce(`asg-tmrw-${todayStr}-${a.id}`, {
+            title: `Assignment due tomorrow: ${a.title}`,
+            body: `${a.unit ? `${a.unit} · ` : ""}Due ${a.due_date}${a.due_time ? ` at ${timePart}` : ""}`,
+            tag: `asg-due-${a.id}`,
+            to: "/assignments"
+          });
+        }
+      }
+    }
+
+    // 3. Diff changes since baseline (skip on very first run to avoid spamming history)
+    if (baseline) {
+      const prevLessons = baseline.lessonSignatures || {};
+      const nextIds = new Set(lessons.map((l) => l.id));
+      for (const lesson of lessons) {
+        const prevSig = prevLessons[lesson.id];
+        const nextSig = buildLessonSignature(lesson);
+        if (!prevSig) {
+          await notifyOnce(`chg-les-add-${lesson.id}-${nextSig}`, {
+            title: `Timetable change: Class added`,
+            body: `${lesson.title} · ${lesson.day_of_week} ${String(lesson.start_time || "").slice(0, 5)} (${lesson.venue || "Venue TBA"})`,
+            tag: `chg-les-${lesson.id}`,
+            to: "/timetable"
+          });
+        } else if (prevSig !== nextSig) {
+          await notifyOnce(`chg-les-edit-${lesson.id}-${nextSig}`, {
+            title: `Timetable updated: ${lesson.title}`,
+            body: `${lesson.day_of_week} ${String(lesson.start_time || "").slice(0, 5)}–${String(lesson.end_time || "").slice(0, 5)} · ${lesson.venue || "Venue TBA"}`,
+            tag: `chg-les-${lesson.id}`,
+            to: "/timetable"
+          });
+        }
+      }
+      for (const [oldId, oldSig] of Object.entries(prevLessons)) {
+        if (!nextIds.has(oldId)) {
+          const oldTitle = oldSig.split("|")[0] || "Scheduled lesson";
+          await notifyOnce(`chg-les-del-${oldId}-${oldSig}`, {
+            title: `Timetable change: Class removed`,
+            body: `${oldTitle} was removed from the timetable.`,
+            tag: `chg-les-${oldId}`,
+            to: "/timetable"
+          });
+        }
+      }
+
+      const prevAsg = new Set(baseline.assignmentIds || []);
+      for (const a of assignments) {
+        if (!prevAsg.has(a.id)) {
+          await notifyOnce(`new-asg-${a.id}`, {
+            title: `New assignment posted: ${a.title}`,
+            body: `${a.unit ? `${a.unit} · ` : ""}Due ${a.due_date || "soon"}`,
+            tag: `new-asg-${a.id}`,
+            to: "/assignments"
+          });
+        }
+      }
+
+      const prevNotices = new Set(baseline.announcementIds || []);
+      for (const notice of announcements) {
+        if (!prevNotices.has(notice.id)) {
+          await notifyOnce(`new-notice-${notice.id}`, {
+            title: `Notice: ${notice.title}`,
+            body: String(notice.body || "").slice(0, 140),
+            tag: `new-notice-${notice.id}`,
+            to: "/announcements"
+          });
+        }
+      }
+
+      const prevMaterials = new Set(baseline.materialIds || []);
+      for (const mat of materials) {
+        if (!prevMaterials.has(mat.id)) {
+          await notifyOnce(`new-mat-${mat.id}`, {
+            title: `New material uploaded: ${mat.title}`,
+            body: `[${mat.unit || "General"}] ${mat.file_name} — tap to view or download`,
+            tag: `new-mat-${mat.id}`,
+            to: "/materials"
+          });
+        }
+      }
+    }
+  }
+
+  const nextBaseline = {
+    lessonSignatures: Object.fromEntries(lessons.map((l) => [l.id, buildLessonSignature(l)])),
+    assignmentIds: assignments.map((a) => a.id),
+    materialIds: materials.map((m) => m.id),
+    announcementIds: announcements.map((n) => n.id),
+    updatedAt: now.toISOString()
+  };
+
+  writeJsonStorage(BASELINE_KEY, nextBaseline);
+  writeJsonStorage(SENT_KEY, sent);
+  syncReminderStateToSw(nextBaseline, sent);
+}
+
+export async function notifyMaterialDownloaded(item) {
+  if (!item) return false;
+  return showPortalNotification({
+    title: `Material downloaded: ${item.title || item.file_name || "Learning file"}`,
+    body: `[${item.unit || "General"}] ${item.file_name || "File"} downloaded — tap to open Materials.`,
+    tag: `mat-dl-${item.id || item.file_name || Date.now()}`,
+    to: "/materials",
+    renotify: true
+  });
+}
