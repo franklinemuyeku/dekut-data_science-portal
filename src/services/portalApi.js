@@ -206,9 +206,29 @@ const initialDemoState = () => ({
 let demoState = initialDemoState();
 const portalListeners = new Set();
 
-function loadStoredSession() {
+function isPageReload() {
+  if (typeof window === "undefined") return false;
   try {
-    const raw = window.localStorage.getItem(PORTAL_SESSION_KEY);
+    const entries = window.performance?.getEntriesByType?.("navigation");
+    if (Array.isArray(entries) && entries.length > 0) {
+      return entries[0]?.type === "reload";
+    }
+    return window.performance?.navigation?.type === 1;
+  } catch {
+    return false;
+  }
+}
+
+function loadStoredSession() {
+  if (typeof window === "undefined") return null;
+  try {
+    // Clear any legacy persistent localStorage session so returning users must log in again.
+    window.localStorage?.removeItem(PORTAL_SESSION_KEY);
+    if (!isPageReload()) {
+      window.sessionStorage?.removeItem(PORTAL_SESSION_KEY);
+      return null;
+    }
+    const raw = window.sessionStorage?.getItem(PORTAL_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const cleanAdmission = normalizeAdmissionNumber(parsed?.profile?.admission_number);
@@ -234,11 +254,13 @@ function loadStoredSession() {
 }
 
 function saveStoredSession(session) {
+  if (typeof window === "undefined") return;
   try {
+    window.localStorage?.removeItem(PORTAL_SESSION_KEY);
     if (session) {
-      window.localStorage.setItem(PORTAL_SESSION_KEY, JSON.stringify(session));
+      window.sessionStorage?.setItem(PORTAL_SESSION_KEY, JSON.stringify(session));
     } else {
-      window.localStorage.removeItem(PORTAL_SESSION_KEY);
+      window.sessionStorage?.removeItem(PORTAL_SESSION_KEY);
     }
   } catch {
     // Ignore storage quota / privacy mode errors.
@@ -252,6 +274,14 @@ function notifyPortal(nextSession) {
   demoState.session = nextSession;
   saveStoredSession(nextSession);
   portalListeners.forEach((fn) => fn(nextSession));
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", (event) => {
+    if (event?.persisted && activePortalSession) {
+      notifyPortal(null);
+    }
+  });
 }
 
 export function subscribePortalAuth(cb) {

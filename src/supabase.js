@@ -7,5 +7,10 @@ const url = rawUrl
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 
 export const supabase = url && anonKey
-  ? createClient(url, anonKey)
+  ? createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
+      }
+    })
   : null;

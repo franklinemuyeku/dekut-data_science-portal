@@ -13,8 +13,8 @@ const QUICK_PROMPTS = [
   "What is my next class?",
   "Any upcoming assignments?",
   "List course units",
-  "Latest announcements",
-  "What is overfitting?"
+  "Is data science marketable?",
+  "Who is the developer?"
 ];
 
 export default function PortalChatbot({ profile }) {
