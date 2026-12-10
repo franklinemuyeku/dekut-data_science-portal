@@ -8,6 +8,7 @@ import {
 import { isAdminAdmission } from "./utils/validation";
 import Navbar from "./components/Navbar";
 import CampusBackground from "./components/CampusBackground";
+import PortalChatbot from "./components/PortalChatbot";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -126,6 +127,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      {isAuthenticated && <PortalChatbot profile={profile} />}
     </>
   );
 }
