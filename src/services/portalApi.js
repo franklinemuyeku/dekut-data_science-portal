@@ -7,8 +7,10 @@ import {
   isAdminAdmission,
   isAdminIdentity,
   isValidDataScienceAdmission,
+  isValidFirstName,
   normalizeAdmissionNumber,
-  normalizeEmail
+  normalizeEmail,
+  normalizeFirstName
 } from "../utils/validation";
 
 export const isLiveSupabase = Boolean(supabase);
@@ -215,11 +217,13 @@ function loadStoredSession() {
     }
     const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
     const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(parsed?.profile?.email);
+    const cleanFirstName = normalizeFirstName(parsed?.profile?.first_name);
     return {
       user: { id: cleanAdmission, email: cleanEmail },
       profile: {
         id: cleanAdmission,
         email: cleanEmail,
+        first_name: cleanFirstName,
         admission_number: cleanAdmission,
         role
       }
@@ -278,11 +282,13 @@ export function demoQuickLogin(role = "student") {
       : demoState.approved_students.find((s) => !isAdminIdentity(s.email, s.admission_number));
 
   const resolvedRole = isAdminIdentity(user.email, user.admission_number) ? "admin" : "student";
+  const demoFirstName = resolvedRole === "admin" ? "Frankline" : "Jane";
   const nextSession = {
     user: { id: user.id, email: user.email },
     profile: {
       id: user.id,
       email: user.email,
+      first_name: demoFirstName,
       admission_number: user.admission_number,
       role: resolvedRole
     }
@@ -292,8 +298,17 @@ export function demoQuickLogin(role = "student") {
   return { role: resolvedRole, error: null };
 }
 
-export async function signInWithAdmission(admission) {
+export async function signInWithAdmission(admission, firstName = "") {
+  const cleanFirstName = normalizeFirstName(firstName);
   const cleanAdmission = normalizeAdmissionNumber(admission);
+
+  if (!isValidFirstName(cleanFirstName)) {
+    return {
+      error: {
+        message: "Enter your first name (at least 2 letters)."
+      }
+    };
+  }
 
   if (!isValidDataScienceAdmission(cleanAdmission)) {
     return {
@@ -310,6 +325,7 @@ export async function signInWithAdmission(admission) {
     profile: {
       id: cleanAdmission,
       email: cleanEmail,
+      first_name: cleanFirstName,
       admission_number: cleanAdmission,
       role
     }
@@ -326,7 +342,7 @@ export async function signInWithAdmission(admission) {
       // Ignore network/RPC errors so login always succeeds when format is valid.
     }
   } else {
-    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", "Portal login");
+    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", `Portal login (${cleanFirstName})`);
   }
 
   notifyPortal(nextSession);

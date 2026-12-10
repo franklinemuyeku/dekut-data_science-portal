@@ -9,15 +9,19 @@ import {
   ADMISSION_NUMBER_EXAMPLE,
   extractAdmissionYear,
   isValidDataScienceAdmission,
-  validateAdmissionNumber
+  isValidFirstName,
+  validateAdmissionNumber,
+  validateFirstName
 } from "../utils/validation";
 
 export default function Login() {
+  const [firstName, setFirstName] = useState("");
   const [admission, setAdmission] = useState("");
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
+  const firstNameOk = isValidFirstName(firstName);
   const admissionOk = isValidDataScienceAdmission(admission);
   const detectedYear = extractAdmissionYear(admission);
 
@@ -25,11 +29,14 @@ export default function Login() {
     e.preventDefault();
     setStatus(null);
 
+    const nameError = validateFirstName(firstName);
+    if (nameError) return setStatus({ type: "error", text: nameError });
+
     const admissionError = validateAdmissionNumber(admission);
     if (admissionError) return setStatus({ type: "error", text: admissionError });
 
     setBusy(true);
-    const result = await signInWithAdmission(admission);
+    const result = await signInWithAdmission(admission, firstName);
     setBusy(false);
 
     if (result.error) {
@@ -48,14 +55,23 @@ export default function Login() {
   return (
     <main className="auth-wrap">
       <section className="auth-card">
-        <div className="logo-mark">DS</div>
-        <p className="eyebrow">DATA SCIENCE AND ANALYTICS DeKUT</p>
+        <div className="logo-mark">DSA</div>
+        <p className="eyebrow">DATA SCIENCE AND ANALYTICS PORTAL</p>
         <h1>Student & Admin Sign in</h1>
         <p className="muted">
-          Enter your Data Science admission number (any year) to enter the portal.
+          Enter your first name and Data Science admission number (any year) to enter the portal.
         </p>
 
         <form onSubmit={submit}>
+          <label>First name</label>
+          <input
+            required
+            autoComplete="given-name"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            placeholder="e.g. Frankline"
+          />
+
           <label>Data Science student admission number</label>
           <input
             required
@@ -65,6 +81,9 @@ export default function Login() {
           />
 
           <div className="live-checks" aria-live="polite">
+            <span className={`check-pill ${firstNameOk ? "ok" : "warn"}`}>
+              {firstNameOk ? "✓" : "•"} First name
+            </span>
             <span className={`check-pill ${admissionOk ? "ok" : "warn"}`}>
               {admissionOk ? `✓ C041-01 (${detectedYear})` : "• C041-01-XXXX/YYYY"}
             </span>

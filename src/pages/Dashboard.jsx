@@ -85,8 +85,9 @@ export default function Dashboard({ profile }) {
               : rolledOverToNextDay
                 ? `${todayName.toUpperCase()} CLASSES DONE · ${reminderDay.toUpperCase()} PREVIEW`
                 : `${todayName.toUpperCase()} · DAILY BRIEFING`}
+            {profile?.admission_number ? ` · ${profile.admission_number}` : ""}
           </p>
-          <h1>{profile?.admission_number || "Student"}</h1>
+          <h1>Hello, {profile?.first_name || profile?.admission_number || "Student"}</h1>
           <p>{renderFeaturedLine()}</p>
           {featuredStatus && (
             <span className={`status-badge ${featuredStatus.tone} on-dark`}>

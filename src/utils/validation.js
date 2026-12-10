@@ -16,6 +16,27 @@ export function normalizeAdmissionNumber(value) {
   return String(value ?? "").trim().toUpperCase();
 }
 
+export function normalizeFirstName(value) {
+  const raw = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (!raw) return "";
+  const firstWord = raw.split(" ")[0];
+  return firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase();
+}
+
+export function isValidFirstName(value) {
+  const clean = normalizeFirstName(value);
+  return /^[A-Za-z][A-Za-z'-]{1,39}$/.test(clean);
+}
+
+export function validateFirstName(value) {
+  const clean = normalizeFirstName(value);
+  if (!clean) return "Enter your first name.";
+  if (!isValidFirstName(clean)) {
+    return "First name must contain at least 2 letters (no numbers or symbols).";
+  }
+  return "";
+}
+
 export function isValidSchoolEmail(value) {
   return SCHOOL_EMAIL_REGEX.test(normalizeEmail(value));
 }
