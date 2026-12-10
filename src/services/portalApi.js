@@ -263,10 +263,11 @@ export function getPortalSession() {
   return activePortalSession;
 }
 
-function pushDemoUsage(email, admissionNumber, role, eventType, details) {
+function pushDemoUsage(email, admissionNumber, role, eventType, details, firstName = "") {
   demoState.usage_logs.unshift({
     id: `demo-log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     email,
+    first_name: firstName,
     admission_number: admissionNumber,
     role,
     event_type: eventType,
@@ -293,7 +294,14 @@ export function demoQuickLogin(role = "student") {
       role: resolvedRole
     }
   };
-  pushDemoUsage(user.email, user.admission_number, resolvedRole, "login", "Signed in (preview)");
+  pushDemoUsage(
+    user.email,
+    user.admission_number,
+    resolvedRole,
+    "login",
+    "Signed in (preview)",
+    demoFirstName
+  );
   notifyPortal(nextSession);
   return { role: resolvedRole, error: null };
 }
@@ -334,15 +342,22 @@ export async function signInWithAdmission(admission, firstName = "") {
   if (supabase) {
     // Best-effort usage log in Supabase (never blocks direct format-validated sign-in).
     try {
-      await supabase.rpc("check_login_and_record_usage", {
+      const { error: rpcError } = await supabase.rpc("check_login_and_record_usage", {
         p_email: cleanEmail,
-        p_admission: cleanAdmission
+        p_admission: cleanAdmission,
+        p_first_name: cleanFirstName
       });
+      if (rpcError) {
+        await supabase.rpc("check_login_and_record_usage", {
+          p_email: cleanEmail,
+          p_admission: cleanAdmission
+        });
+      }
     } catch {
       // Ignore network/RPC errors so login always succeeds when format is valid.
     }
   } else {
-    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", `Portal login (${cleanFirstName})`);
+    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", "Portal login", cleanFirstName);
   }
 
   notifyPortal(nextSession);
@@ -666,13 +681,24 @@ export async function recordMaterialDownload(item, profile) {
   if (supabase) {
     if (!profile?.admission_number) return;
     try {
-      await supabase.from("usage_logs").insert({
+      const payload = {
         email: profile.email || "",
+        first_name: profile.first_name || "",
         admission_number: profile.admission_number,
         role: profile.role || "student",
         event_type: "material_download",
         details: item.file_name || item.title
-      });
+      };
+      const { error } = await supabase.from("usage_logs").insert(payload);
+      if (error) {
+        await supabase.from("usage_logs").insert({
+          email: profile.email || "",
+          admission_number: profile.admission_number,
+          role: profile.role || "student",
+          event_type: "material_download",
+          details: item.file_name || item.title
+        });
+      }
     } catch {
       // Ignore usage-log failures during file download.
     }
@@ -684,7 +710,8 @@ export async function recordMaterialDownload(item, profile) {
       profile.admission_number,
       profile.role || "student",
       "material_download",
-      item.file_name || item.title
+      item.file_name || item.title,
+      profile.first_name || ""
     );
   }
 }

@@ -178,6 +178,7 @@ create table if not exists public.student_reviews (
 create table if not exists public.usage_logs (
   id uuid primary key default gen_random_uuid(),
   email text default '',
+  first_name text default '',
   admission_number text not null,
   role text not null default 'student' check (role in ('student','admin')),
   event_type text not null default 'login',
@@ -185,6 +186,7 @@ create table if not exists public.usage_logs (
   created_at timestamptz not null default now()
 );
 
+alter table public.usage_logs add column if not exists first_name text default '';
 alter table public.usage_logs alter column email drop not null;
 alter table public.usage_logs alter column email set default '';
 
@@ -262,7 +264,12 @@ $$;
 -- Currently open to anyone with a valid C041-01-XXXX/YYYY admission number.
 -- Once you import your CSV into approved_students, uncomment the allowlist check below to restrict access.
 drop function if exists public.check_login_and_record_usage(text, text);
-create or replace function public.check_login_and_record_usage(p_email text default '', p_admission text default '')
+drop function if exists public.check_login_and_record_usage(text, text, text);
+create or replace function public.check_login_and_record_usage(
+  p_email text default '',
+  p_admission text default '',
+  p_first_name text default ''
+)
 returns boolean
 language plpgsql
 security definer
@@ -271,10 +278,12 @@ as $$
 declare
   clean_email text;
   clean_admission text;
+  clean_first_name text;
   user_role text;
 begin
   clean_email := lower(trim(coalesce(p_email, '')));
   clean_admission := upper(trim(coalesce(p_admission, '')));
+  clean_first_name := initcap(trim(coalesce(p_first_name, '')));
 
   if clean_admission !~ '^C041-01-[0-9]{4}/[0-9]{4}$' then
     raise exception 'Admission number must match C041-01-XXXX/YYYY.';
@@ -297,15 +306,15 @@ begin
     user_role := 'student';
   end if;
 
-  insert into public.usage_logs (email, admission_number, role, event_type, details)
-  values (clean_email, clean_admission, user_role, 'login', 'Portal login');
+  insert into public.usage_logs (email, first_name, admission_number, role, event_type, details)
+  values (clean_email, clean_first_name, clean_admission, user_role, 'login', 'Portal login');
 
   return true;
 end;
 $$;
 
-revoke all on function public.check_login_and_record_usage(text, text) from public;
-grant execute on function public.check_login_and_record_usage(text, text) to anon, authenticated;
+revoke all on function public.check_login_and_record_usage(text, text, text) from public;
+grant execute on function public.check_login_and_record_usage(text, text, text) to anon, authenticated;
 
 -- Ensures an authenticated, approved user has a profile row (handles accounts created before the trigger).
 create or replace function public.ensure_my_profile()

@@ -391,9 +391,10 @@ export default function Admin() {
     if (usageLogs.length === 0) {
       return setStatus({ type: "error", text: "No usage records available to download yet." });
     }
-    const headers = ["Timestamp", "Admission Number", "Role", "Event", "Details"];
+    const headers = ["Timestamp", "First Name", "Admission Number", "Role", "Event", "Details"];
     const rows = usageLogs.map((u) => [
       new Date(u.created_at).toISOString(),
+      u.first_name || "",
       u.admission_number,
       u.role,
       u.event_type,
@@ -845,6 +846,7 @@ export default function Admin() {
               <thead>
                 <tr>
                   <th>Time</th>
+                  <th>First Name</th>
                   <th>Admission Number</th>
                   <th>Role</th>
                   <th>Event</th>
@@ -856,6 +858,7 @@ export default function Admin() {
                 {usageLogs.map((u) => (
                   <tr key={u.id}>
                     <td>{new Date(u.created_at).toLocaleString()}</td>
+                    <td>{u.first_name || "—"}</td>
                     <td>{u.admission_number}</td>
                     <td>{u.role}</td>
                     <td>{u.event_type}</td>
