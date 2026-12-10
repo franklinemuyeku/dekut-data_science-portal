@@ -83,8 +83,124 @@ export function getTargetTimetableDay(date = new Date()) {
   return { day: "Monday", isWeekend: true, todayName: today };
 }
 
+export function getNextSchoolDay(dayName) {
+  const idx = WEEKDAYS.indexOf(dayName);
+  if (idx === -1 || idx === WEEKDAYS.length - 1) return "Monday";
+  return WEEKDAYS[idx + 1];
+}
+
+function getOrderedNextDays(fromDayName) {
+  const startIdx = WEEKDAYS.indexOf(fromDayName);
+  if (startIdx === -1) return [...WEEKDAYS];
+  const ordered = [];
+  for (let offset = 1; offset <= WEEKDAYS.length; offset += 1) {
+    ordered.push(WEEKDAYS[(startIdx + offset) % WEEKDAYS.length]);
+  }
+  return ordered;
+}
+
+function sortDayLessons(lessons = []) {
+  return [...lessons].sort((a, b) =>
+    String(a.start_time || "").localeCompare(String(b.start_time || ""))
+  );
+}
+
+function parseTodayTime(dateStr, timeStr) {
+  if (!timeStr) return null;
+  const d = new Date(`${dateStr}T${String(timeStr).slice(0, 5)}:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function getScheduleBriefing(allLessons = [], now = new Date()) {
+  const todayName = getTodayWeekdayName(now);
+  const isWeekend = !WEEKDAYS.includes(todayName);
+  const todayDateStr = getLocalDateString(now);
+
+  const byDay = new Map(WEEKDAYS.map((d) => [d, []]));
+  for (const lesson of allLessons) {
+    if (byDay.has(lesson.day_of_week)) {
+      byDay.get(lesson.day_of_week).push(lesson);
+    }
+  }
+  for (const day of WEEKDAYS) {
+    byDay.set(day, sortDayLessons(byDay.get(day)));
+  }
+
+  const todayLessons = isWeekend ? [] : byDay.get(todayName) || [];
+  let inProgressLesson = null;
+  const upcomingToday = [];
+
+  for (const lesson of todayLessons) {
+    const start = parseTodayTime(todayDateStr, lesson.start_time);
+    const end = parseTodayTime(todayDateStr, lesson.end_time);
+    if (!start || !end) continue;
+    if (now >= start && now <= end) {
+      if (!inProgressLesson) inProgressLesson = lesson;
+    } else if (now < start) {
+      upcomingToday.push(lesson);
+    }
+  }
+
+  const allTodayDone =
+    !isWeekend &&
+    todayLessons.length > 0 &&
+    !inProgressLesson &&
+    upcomingToday.length === 0;
+
+  const nextSchoolDay = isWeekend ? "Monday" : getNextSchoolDay(todayName);
+  const reminderDay = isWeekend
+    ? "Monday"
+    : allTodayDone
+      ? nextSchoolDay
+      : todayName;
+  const reminderLessons = byDay.get(reminderDay) || [];
+
+  let featuredLesson = null;
+  let featuredMode = "none";
+
+  if (inProgressLesson) {
+    featuredLesson = inProgressLesson;
+    featuredMode = "in_progress";
+  } else if (upcomingToday.length > 0) {
+    featuredLesson = upcomingToday[0];
+    featuredMode = "upcoming_today";
+  } else {
+    const searchDays = isWeekend ? WEEKDAYS : getOrderedNextDays(todayName);
+    for (const day of searchDays) {
+      const dayList = byDay.get(day) || [];
+      if (dayList.length > 0) {
+        featuredLesson = dayList[0];
+        featuredMode = "upcoming_next_day";
+        break;
+      }
+    }
+  }
+
+  return {
+    todayName,
+    isWeekend,
+    rolledOverToNextDay: allTodayDone,
+    nextSchoolDay,
+    reminderDay,
+    reminderLessons,
+    featuredLesson,
+    featuredMode
+  };
+}
+
 export function isImageFileName(fileName) {
   return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(String(fileName || ""));
+}
+
+export function getFileKind(fileName) {
+  const lower = String(fileName || "").toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(lower)) return "image";
+  if (/\.pdf$/i.test(lower)) return "pdf";
+  if (/\.(txt|md|csv|json|sql|py|r|ipynb|log|xml|yaml|yml|js|jsx|ts|html|css)$/i.test(lower)) {
+    return "text";
+  }
+  if (/\.(docx?|pptx?|xlsx?)$/i.test(lower)) return "office";
+  return "other";
 }
 
 export function getLocalDateString(date = new Date()) {
@@ -103,6 +219,13 @@ export function getLessonStatus(lesson, now = new Date()) {
   const lessonDay = lesson.day_of_week || null;
 
   if (lessonDay && lessonDay !== todayName) {
+    const isTomorrow = WEEKDAYS.includes(todayName) && lessonDay === getNextSchoolDay(todayName);
+    if (isTomorrow) {
+      return {
+        label: `Tomorrow · ${String(lesson.start_time).slice(0, 5)}`,
+        tone: "soon"
+      };
+    }
     return { label: `Every ${lessonDay}`, tone: "upcoming" };
   }
 

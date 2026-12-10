@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DocumentPreviewModal from "../components/DocumentPreviewModal";
 import { downloadAssignmentFile, listAssignments } from "../services/portalApi";
 import { getAssignmentStatus, isImageFileName } from "../utils/validation";
 
@@ -6,6 +7,7 @@ export default function Assignments({ profile }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [previewItem, setPreviewItem] = useState(null);
 
   useEffect(() => {
     listAssignments().then(({ data, error }) => {
@@ -83,11 +85,18 @@ export default function Assignments({ profile }) {
                   <button
                     type="button"
                     className="button button-outline small"
+                    onClick={() => setPreviewItem(a)}
+                  >
+                    View {hasPhoto ? "photo" : "document"}
+                  </button>
+                  <button
+                    type="button"
+                    className="button small"
                     onClick={() => handleDownload(a)}
                   >
                     {hasPhoto
                       ? `Download photo (${a.file_name})`
-                      : `Open / Download ${a.file_name || "PDF"}`}
+                      : `Download ${a.file_name || "PDF"}`}
                   </button>
                 </div>
               )}
@@ -107,6 +116,12 @@ export default function Assignments({ profile }) {
           </section>
         )}
       </div>
+
+      <DocumentPreviewModal
+        item={previewItem}
+        onClose={() => setPreviewItem(null)}
+        onDownload={handleDownload}
+      />
     </main>
   );
 }

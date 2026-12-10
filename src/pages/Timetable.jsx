@@ -5,14 +5,14 @@ import { downloadTimetablePdf } from "../utils/timetablePdf";
 import {
   WEEKDAYS,
   getLessonStatus,
-  getTargetTimetableDay
+  getScheduleBriefing
 } from "../utils/validation";
 
 export default function Timetable() {
   const [lessons, setLessons] = useState([]);
   const [latestNotice, setLatestNotice] = useState(null);
-  const { day: targetDay, isWeekend, todayName } = getTargetTimetableDay();
-  const [filter, setFilter] = useState(targetDay);
+  const [selectedFilter, setSelectedFilter] = useState(null);
+  const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -27,15 +27,30 @@ export default function Timetable() {
     );
   }, []);
 
-  const targetDayLessons = useMemo(
-    () => lessons.filter((l) => l.day_of_week === targetDay),
-    [lessons, targetDay]
-  );
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const briefing = useMemo(() => getScheduleBriefing(lessons, now), [lessons, now]);
+  const { todayName, isWeekend, rolledOverToNextDay, reminderDay, reminderLessons } = briefing;
+  const activeFilter = selectedFilter ?? reminderDay;
 
   const visible = useMemo(() => {
-    if (filter === "ALL") return lessons;
-    return lessons.filter((l) => l.day_of_week === filter);
-  }, [lessons, filter]);
+    if (activeFilter === "ALL") return lessons;
+    return lessons.filter((l) => l.day_of_week === activeFilter);
+  }, [lessons, activeFilter]);
+
+  function getBannerHeading() {
+    if (isWeekend) {
+      return `It's ${todayName} — Next Monday's planned classes (${reminderLessons.length})`;
+    }
+    if (rolledOverToNextDay) {
+      const nextLabel = reminderDay === "Monday" ? "Monday" : `Tomorrow (${reminderDay})`;
+      return `${todayName}'s classes have ended — ${nextLabel}'s planned classes (${reminderLessons.length})`;
+    }
+    return `It's ${todayName} — Today's planned classes (${reminderLessons.length})`;
+  }
 
   return (
     <main className="page">
@@ -59,20 +74,16 @@ export default function Timetable() {
 
       <section className="day-reminder-banner">
         <div>
-          <h2>
-            {isWeekend
-              ? `It's ${todayName} — Next Monday's planned classes (${targetDayLessons.length})`
-              : `It's ${todayName} — Today's planned classes (${targetDayLessons.length})`}
-          </h2>
+          <h2>{getBannerHeading()}</h2>
           <p>
-            {targetDayLessons.length > 0
-              ? targetDayLessons
+            {reminderLessons.length > 0
+              ? reminderLessons
                   .map(
                     (l) =>
                       `${l.start_time?.slice(0, 5)} ${l.title}${l.lecturer ? ` (${l.lecturer})` : ""}`
                   )
                   .join(" · ")
-              : `No default classes scheduled for ${targetDay}.`}
+              : `No default classes scheduled for ${reminderDay}.`}
           </p>
         </div>
         {latestNotice && (
@@ -91,21 +102,27 @@ export default function Timetable() {
       <div className="pill-tabs">
         <button
           type="button"
-          className={`pill ${filter === "ALL" ? "active" : ""}`}
-          onClick={() => setFilter("ALL")}
+          className={`pill ${activeFilter === "ALL" ? "active" : ""}`}
+          onClick={() => setSelectedFilter("ALL")}
         >
           All week ({lessons.length})
         </button>
         {WEEKDAYS.map((day) => {
           const count = lessons.filter((l) => l.day_of_week === day).length;
+          let label = day;
+          if (!isWeekend && day === todayName && !rolledOverToNextDay) {
+            label = `Today · ${day}`;
+          } else if (rolledOverToNextDay && day === reminderDay) {
+            label = day === "Monday" ? "Next · Monday" : `Tomorrow · ${day}`;
+          }
           return (
             <button
               key={day}
               type="button"
-              className={`pill ${filter === day ? "active" : ""}`}
-              onClick={() => setFilter(day)}
+              className={`pill ${activeFilter === day ? "active" : ""}`}
+              onClick={() => setSelectedFilter(day)}
             >
-              {day === targetDay && !isWeekend ? `Today · ${day}` : day} ({count})
+              {label} ({count})
             </button>
           );
         })}
@@ -131,7 +148,7 @@ export default function Timetable() {
               </thead>
               <tbody>
                 {visible.map((l) => {
-                  const st = getLessonStatus(l);
+                  const st = getLessonStatus(l, now);
                   return (
                     <tr key={l.id}>
                       <td>
@@ -157,9 +174,9 @@ export default function Timetable() {
           </div>
         ) : (
           <p className="muted">
-            {filter === "ALL"
+            {activeFilter === "ALL"
               ? "No weekly classes have been added yet."
-              : `No default classes scheduled for ${filter}.`}
+              : `No default classes scheduled for ${activeFilter}.`}
           </p>
         )}
       </section>

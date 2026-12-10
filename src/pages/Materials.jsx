@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import DocumentPreviewModal from "../components/DocumentPreviewModal";
 import { downloadMaterialItem, listMaterials, listUnits } from "../services/portalApi";
 import { downloadMaterialsCatalogPdf, groupMaterialsByUnit } from "../utils/materialsPdf";
 
@@ -17,6 +18,7 @@ export default function Materials({ profile }) {
   const [materialQuery, setMaterialQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [previewItem, setPreviewItem] = useState(null);
 
   useEffect(() => {
     Promise.all([listUnits(), listMaterials()]).then(([unitsRes, materialsRes]) => {
@@ -249,9 +251,22 @@ export default function Materials({ profile }) {
                     {new Date(m.created_at).toLocaleDateString()}
                   </small>
                 </div>
-                <button className="button button-outline small" onClick={() => download(m)}>
-                  Download
-                </button>
+                <div className="material-actions">
+                  <button
+                    type="button"
+                    className="button button-outline small"
+                    onClick={() => setPreviewItem(m)}
+                  >
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    className="button small"
+                    onClick={() => download(m)}
+                  >
+                    Download
+                  </button>
+                </div>
               </article>
             ))}
 
@@ -265,6 +280,12 @@ export default function Materials({ profile }) {
           </section>
         </>
       )}
+
+      <DocumentPreviewModal
+        item={previewItem}
+        onClose={() => setPreviewItem(null)}
+        onDownload={download}
+      />
     </main>
   );
 }

@@ -1,29 +1,74 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listAnnouncements, listAssignments, listLessons } from "../services/portalApi";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
 import {
   getAssignmentStatus,
   getLessonStatus,
-  getTargetTimetableDay
+  getScheduleBriefing
 } from "../utils/validation";
 
 export default function Dashboard({ profile }) {
-  const [lessons, setLessons] = useState([]);
+  const [allLessons, setAllLessons] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [notices, setNotices] = useState([]);
-
-  const { day: targetDay, isWeekend, todayName } = getTargetTimetableDay();
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    listLessons({ dayOfWeek: targetDay }).then(({ data }) => setLessons(data || []));
+    listLessons().then(({ data }) => setAllLessons(data || []));
     listAssignments({ limit: 3 }).then(({ data }) => setAssignments(data || []));
     listAnnouncements({ limit: 3 }).then(({ data }) => setNotices(data || []));
-  }, [targetDay]);
+  }, []);
 
-  const nextLesson = lessons[0];
-  const nextStatus = nextLesson ? getLessonStatus(nextLesson) : null;
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const briefing = useMemo(() => getScheduleBriefing(allLessons, now), [allLessons, now]);
+  const {
+    todayName,
+    isWeekend,
+    rolledOverToNextDay,
+    nextSchoolDay,
+    reminderDay,
+    reminderLessons,
+    featuredLesson,
+    featuredMode
+  } = briefing;
+
+  const featuredStatus = featuredLesson ? getLessonStatus(featuredLesson, now) : null;
   const heroPhoto = CAMPUS_PHOTOS[0];
+
+  function renderFeaturedLine() {
+    if (!featuredLesson) {
+      return `No weekly classes scheduled yet. Review notices and assignment deadlines below.`;
+    }
+    const timeRange = `${featuredLesson.start_time?.slice(0, 5)}–${featuredLesson.end_time?.slice(0, 5)}`;
+    const details = `${featuredLesson.title}${featuredLesson.lecturer ? ` · ${featuredLesson.lecturer}` : ""} (${timeRange} · ${featuredLesson.venue || "Venue TBA"})`;
+
+    if (featuredMode === "in_progress") {
+      return `In progress now: ${details}`;
+    }
+    if (featuredMode === "upcoming_today") {
+      return `Next up today: ${details}`;
+    }
+    const isTomorrow = !isWeekend && featuredLesson.day_of_week === nextSchoolDay;
+    const dayLabel = isTomorrow
+      ? `Tomorrow · ${featuredLesson.day_of_week}`
+      : featuredLesson.day_of_week;
+    return `Next up (${dayLabel}): ${details}`;
+  }
+
+  function getReminderHeading() {
+    if (isWeekend) return "Monday's planned lessons";
+    if (rolledOverToNextDay) {
+      return reminderDay === "Monday"
+        ? "Next Monday's planned lessons"
+        : `Tomorrow (${reminderDay})'s planned lessons`;
+    }
+    return `Today (${reminderDay}) planned lessons`;
+  }
 
   return (
     <main className="page">
@@ -37,22 +82,22 @@ export default function Dashboard({ profile }) {
           <p className="eyebrow light">
             {isWeekend
               ? `${todayName.toUpperCase()} · MONDAY SCHEDULE PREVIEW`
-              : `${todayName.toUpperCase()} · DAILY BRIEFING`}
+              : rolledOverToNextDay
+                ? `${todayName.toUpperCase()} CLASSES DONE · ${reminderDay.toUpperCase()} PREVIEW`
+                : `${todayName.toUpperCase()} · DAILY BRIEFING`}
           </p>
           <h1>{profile?.admission_number || "Student"}</h1>
-          <p>
-            {nextLesson
-              ? `${isWeekend ? "Next Monday" : "Next up"}: ${nextLesson.title}${nextLesson.lecturer ? ` · ${nextLesson.lecturer}` : ""} (${nextLesson.start_time?.slice(0, 5)}–${nextLesson.end_time?.slice(0, 5)} · ${nextLesson.venue || "Venue TBA"})`
-              : `No classes scheduled for ${targetDay}. Review notices and assignment deadlines below.`}
-          </p>
-          {nextStatus && (
-            <span className={`status-badge ${nextStatus.tone} on-dark`}>{nextStatus.label}</span>
+          <p>{renderFeaturedLine()}</p>
+          {featuredStatus && (
+            <span className={`status-badge ${featuredStatus.tone} on-dark`}>
+              {featuredStatus.label}
+            </span>
           )}
         </div>
         <div className="welcome-day-box" aria-hidden="true">
-          <span>{targetDay.slice(0, 3).toUpperCase()}</span>
-          <strong>{lessons.length}</strong>
-          <small>{lessons.length === 1 ? "Class" : "Classes"}</small>
+          <span>{reminderDay.slice(0, 3).toUpperCase()}</span>
+          <strong>{reminderLessons.length}</strong>
+          <small>{reminderLessons.length === 1 ? "Class" : "Classes"}</small>
         </div>
       </section>
 
@@ -110,14 +155,12 @@ export default function Dashboard({ profile }) {
       <div className="content-grid">
         <section className="panel">
           <div className="panel-title">
-            <h2>
-              {isWeekend ? "Monday's planned lessons" : `Today (${targetDay}) planned lessons`}
-            </h2>
+            <h2>{getReminderHeading()}</h2>
             <Link to="/timetable">Full week</Link>
           </div>
-          {lessons.length ? (
-            lessons.map((x) => {
-              const lessonState = getLessonStatus(x);
+          {reminderLessons.length ? (
+            reminderLessons.map((x) => {
+              const lessonState = getLessonStatus(x, now);
               return (
                 <article className="list-row" key={x.id}>
                   <div className="date-chip">{x.day_of_week?.slice(0, 3).toUpperCase()}</div>
@@ -134,7 +177,7 @@ export default function Dashboard({ profile }) {
               );
             })
           ) : (
-            <p className="muted">No default classes scheduled for {targetDay}.</p>
+            <p className="muted">No default classes scheduled for {reminderDay}.</p>
           )}
         </section>
 
@@ -164,7 +207,7 @@ export default function Dashboard({ profile }) {
         </div>
         {assignments.length ? (
           assignments.map((a) => {
-            const st = getAssignmentStatus(a);
+            const st = getAssignmentStatus(a, now);
             return (
               <article className="list-row" key={a.id}>
                 <div className="date-chip">

@@ -673,6 +673,32 @@ export async function recordMaterialDownload(item, profile) {
   }
 }
 
+export async function getMaterialPreviewUrl(item) {
+  if (!item?.file_path) {
+    return { url: null, isDemoText: false, demoText: "", error: { message: "No file attached." } };
+  }
+  if (supabase) {
+    const { data, error } = await supabase.storage
+      .from("materials")
+      .createSignedUrl(item.file_path, 300);
+    if (error) return { url: null, isDemoText: false, demoText: "", error };
+    return { url: data?.signedUrl || null, isDemoText: false, demoText: "", error: null };
+  }
+
+  if (item.blobUrl || String(item.file_path).startsWith("blob:")) {
+    return {
+      url: item.blobUrl || item.file_path,
+      isDemoText: false,
+      demoText: "",
+      error: null
+    };
+  }
+
+  const demoText = item.demoContent || `${item.title || item.file_name || "Document"}\n`;
+  const url = URL.createObjectURL(new Blob([demoText], { type: "text/plain;charset=utf-8" }));
+  return { url, isDemoText: true, demoText, error: null };
+}
+
 export async function downloadMaterialItem(item, profile = null) {
   if (supabase) {
     const { data, error } = await supabase.storage
