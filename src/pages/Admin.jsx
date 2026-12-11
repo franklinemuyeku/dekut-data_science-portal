@@ -90,6 +90,7 @@ export default function Admin() {
   const [file, setFile] = useState(null);
   const [dragOver, setDragOver] = useState(false);
   const [status, setStatus] = useState(null);
+  const [usageStatus, setUsageStatus] = useState(null);
   const [busy, setBusy] = useState("");
 
   const [lessons, setLessons] = useState([]);
@@ -399,10 +400,16 @@ export default function Admin() {
   async function handleClearLogs() {
     if (usageLogs.length === 0) return;
     if (!confirm("Delete all login and download usage logs?")) return;
-    const { error } = await clearUsageLogs();
-    if (error) setStatus({ type: "error", text: error.message });
-    else {
-      setStatus({ type: "success", text: "All login and usage logs deleted." });
+    setUsageStatus(null);
+    const { error } = await clearUsageLogs(usageLogs.map((u) => u.id));
+    if (error) {
+      setUsageStatus({ type: "error", text: error.message });
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setUsageLogs([]);
+      const msg = "All login and usage logs deleted.";
+      setUsageStatus({ type: "success", text: msg });
+      setStatus({ type: "success", text: msg });
       await loadAll({ preserveSuccess: true });
     }
   }
@@ -435,9 +442,13 @@ export default function Admin() {
 
   async function downloadUsageCsv() {
     if (usageLogs.length === 0) {
-      return setStatus({ type: "error", text: "No usage records available to download yet." });
+      const msg = "No usage records available to download yet.";
+      setUsageStatus({ type: "error", text: msg });
+      return setStatus({ type: "error", text: msg });
     }
     setStatus(null);
+    setUsageStatus(null);
+    const exportedIds = usageLogs.map((u) => u.id);
     const headers = ["Timestamp", "First Name", "Admission Number", "Role", "Event", "Details"];
     const rows = usageLogs.map((u) => [
       new Date(u.created_at).toISOString(),
@@ -454,21 +465,20 @@ export default function Admin() {
     a.href = url;
     a.download = `dekut-ds-portal-usage-${getLocalDateString()}.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     setBusy("usage_export");
-    const { error } = await clearUsageLogs();
+    const { error } = await clearUsageLogs(exportedIds);
     setBusy("");
     if (error) {
-      setStatus({
-        type: "error",
-        text: `Usage CSV downloaded, but failed to clear old records: ${error.message}`
-      });
+      const msg = `Usage CSV downloaded, but failed to clear old records: ${error.message}`;
+      setUsageStatus({ type: "error", text: msg });
+      setStatus({ type: "error", text: msg });
     } else {
-      setStatus({
-        type: "success",
-        text: "Usage CSV downloaded and all recorded logs have been cleared for fresh tracking."
-      });
+      setUsageLogs([]);
+      const msg = "Usage CSV downloaded and all recorded logs have been cleared for fresh tracking.";
+      setUsageStatus({ type: "success", text: msg });
+      setStatus({ type: "success", text: msg });
       await loadAll({ preserveSuccess: true });
     }
   }
@@ -985,6 +995,7 @@ export default function Admin() {
             </button>
           </div>
         </div>
+        {usageStatus && <p className={usageStatus.type}>{usageStatus.text}</p>}
         {usageLogs.length === 0 ? (
           <p className="muted">
             No usage recorded yet. Entries appear when an admission number signs in or a file is downloaded.

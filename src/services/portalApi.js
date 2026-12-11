@@ -1101,15 +1101,46 @@ export async function listUsageLogs() {
   return { data: [...demoState.usage_logs], error: null };
 }
 
-export async function clearUsageLogs() {
+export async function clearUsageLogs(ids = []) {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { error: authError };
 
   if (supabase) {
-    return supabase.rpc("admin_clear_usage_logs", {
+    const { error } = await supabase.rpc("admin_clear_usage_logs", {
       p_email: admin.email,
       p_admission: admin.admission_number
     });
+    if (!error) return { error: null };
+
+    // Fallback when Postgres safe-update blocks DELETE without a WHERE clause.
+    let targetIds = Array.isArray(ids) && ids.length > 0 ? ids : [];
+    if (targetIds.length === 0) {
+      const { data: rows } = await supabase.rpc("admin_list_usage_logs", {
+        p_email: admin.email,
+        p_admission: admin.admission_number
+      });
+      targetIds = (rows || []).map((r) => r.id).filter(Boolean);
+    }
+    if (targetIds.length === 0) {
+      return { error };
+    }
+
+    const chunkSize = 25;
+    for (let i = 0; i < targetIds.length; i += chunkSize) {
+      const batch = targetIds.slice(i, i + chunkSize);
+      const results = await Promise.all(
+        batch.map((id) =>
+          supabase.rpc("admin_delete_usage_log", {
+            p_email: admin.email,
+            p_admission: admin.admission_number,
+            p_id: id
+          })
+        )
+      );
+      const failed = results.find((r) => r.error);
+      if (failed) return { error: failed.error };
+    }
+    return { error: null };
   }
   demoState.usage_logs = [];
   return { error: null };

@@ -950,7 +950,7 @@ begin
   if not public.is_designated_admin_credentials(p_email, p_admission) then
     raise exception 'Administrator privileges required.';
   end if;
-  delete from public.usage_logs;
+  delete from public.usage_logs where id is not null;
 end;
 $$;
 
