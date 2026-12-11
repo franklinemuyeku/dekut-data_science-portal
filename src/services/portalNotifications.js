@@ -469,7 +469,7 @@ export async function checkPortalRemindersNow(
             title: `New ${exType} announcement: ${ex.title}`,
             body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${startStr} · ${ex.venue || "Venue TBA"}`,
             tag: `new-exam-${ex.id}`,
-            to: "/dashboard"
+            to: "/exams"
           });
         }
       }
@@ -487,9 +487,9 @@ export async function checkPortalRemindersNow(
       if (minsUntil >= 1 && minsUntil <= 45) {
         await notifyOnce(`exam-soon-${ex.exam_date}-${ex.id}`, {
           title: `${exType} starting in ${minsUntil} min: ${ex.title}`,
-          body: `Starts at ${startStr} · ${ex.venue || "Check dashboard"} — head to the room early to be on time.`,
+          body: `Starts at ${startStr} · ${ex.venue || "Check CATs & Exams"} — head to the room early to be on time.`,
           tag: `exam-soon-${ex.id}`,
-          to: "/dashboard",
+          to: "/exams",
           renotify: true
         });
       } else if (minsUntil > 45 && minsUntil <= 180) {
@@ -497,14 +497,14 @@ export async function checkPortalRemindersNow(
           title: `${exType} today at ${startStr}: ${ex.title}`,
           body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.venue || "Venue TBA"} — arrive early ahead of check-in.`,
           tag: `exam-early-${ex.id}`,
-          to: "/dashboard"
+          to: "/exams"
         });
       } else if (minsUntil <= 0 && minsUntil >= -5 && !sent[`exam-soon-${ex.exam_date}-${ex.id}`]) {
         await notifyOnce(`exam-now-${ex.exam_date}-${ex.id}`, {
           title: `${exType} starting now: ${ex.title}`,
           body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.venue || "Venue TBA"}`,
           tag: `exam-now-${ex.id}`,
-          to: "/dashboard"
+          to: "/exams"
         });
       } else {
         const startOfExam = new Date(`${ex.exam_date}T00:00:00`);
@@ -514,7 +514,7 @@ export async function checkPortalRemindersNow(
             title: `Tomorrow ${exType}: ${ex.title}`,
             body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${startStr} · ${ex.venue || "Venue TBA"}`,
             tag: `exam-tmrw-${ex.id}`,
-            to: "/dashboard"
+            to: "/exams"
           });
         }
       }

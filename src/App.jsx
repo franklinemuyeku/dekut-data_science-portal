@@ -30,6 +30,7 @@ import Timetable from "./pages/Timetable";
 import Assignments from "./pages/Assignments";
 import Materials from "./pages/Materials";
 import Announcements from "./pages/Announcements";
+import Exams from "./pages/Exams";
 import Feedback from "./pages/Feedback";
 import Admin from "./pages/Admin";
 import Students from "./pages/Students";
@@ -196,6 +197,14 @@ export default function App() {
           element={
             <ProtectedRoute {...protectedProps}>
               <Assignments profile={profile} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/exams"
+          element={
+            <ProtectedRoute {...protectedProps}>
+              <Exams />
             </ProtectedRoute>
           }
         />

@@ -50,6 +50,7 @@ export default function Navbar({ profile }) {
         <NavLink to="/dashboard">Home</NavLink>
         <NavLink to="/timetable">Timetable</NavLink>
         <NavLink to="/assignments">Assignments</NavLink>
+        <NavLink to="/exams">CATs &amp; Exams</NavLink>
         <NavLink to="/materials">Materials</NavLink>
         <NavLink to="/announcements">Notices</NavLink>
         <NavLink to="/feedback">Write to Admin</NavLink>

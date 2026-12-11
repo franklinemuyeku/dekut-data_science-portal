@@ -1885,9 +1885,23 @@ code {
     color: var(--accent);
 }
 
+.dashboard-block,
 .exam-special-panel {
     border-left: 4px solid var(--gold);
     background: linear-gradient(180deg, rgba(254, 252, 232, 0.94), rgba(255, 255, 255, 0.93));
+}
+
+.dashboard-block .panel-title {
+    border-bottom-color: rgba(234, 179, 8, 0.25);
+}
+
+.dashboard-block .list-row {
+    border-top-color: rgba(234, 179, 8, 0.18);
+}
+
+a.status-badge:hover {
+    text-decoration: none;
+    filter: brightness(0.96);
 }
 
 .exam-date-chip {

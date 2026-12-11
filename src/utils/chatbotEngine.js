@@ -478,7 +478,7 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
     if (examAnnouncements.length === 0) {
       return {
         text: "No special CAT or Exam announcements have been posted by the admin yet.",
-        actions: [{ label: "Open Dashboard", to: "/dashboard" }]
+        actions: [{ label: "Open CATs & Exams", to: "/exams" }]
       };
     }
     const lines = examAnnouncements.slice(0, 5).map((ex) => {
@@ -490,7 +490,7 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
     });
     return {
       text: `CATs & Exams schedule (${examAnnouncements.length}):\n${lines.join("\n")}`,
-      actions: [{ label: "Open Dashboard", to: "/dashboard" }]
+      actions: [{ label: "Open CATs & Exams", to: "/exams" }]
     };
   }
 

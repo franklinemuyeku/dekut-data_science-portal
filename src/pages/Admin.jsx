@@ -433,10 +433,11 @@ export default function Admin() {
     }
   }
 
-  function downloadUsageCsv() {
+  async function downloadUsageCsv() {
     if (usageLogs.length === 0) {
       return setStatus({ type: "error", text: "No usage records available to download yet." });
     }
+    setStatus(null);
     const headers = ["Timestamp", "First Name", "Admission Number", "Role", "Event", "Details"];
     const rows = usageLogs.map((u) => [
       new Date(u.created_at).toISOString(),
@@ -454,6 +455,22 @@ export default function Admin() {
     a.download = `dekut-ds-portal-usage-${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+
+    setBusy("usage_export");
+    const { error } = await clearUsageLogs();
+    setBusy("");
+    if (error) {
+      setStatus({
+        type: "error",
+        text: `Usage CSV downloaded, but failed to clear old records: ${error.message}`
+      });
+    } else {
+      setStatus({
+        type: "success",
+        text: "Usage CSV downloaded and all recorded logs have been cleared for fresh tracking."
+      });
+      await loadAll({ preserveSuccess: true });
+    }
   }
 
   return (
@@ -861,7 +878,7 @@ export default function Admin() {
             Appears exclusively in the CATs &amp; Exams block on the student dashboard and sends early arrival reminders before start time.
           </p>
           <form onSubmit={addExamNotice}>
-            <div className="two-col">
+            <div className="two-inputs">
               <div>
                 <label>Assessment type</label>
                 <select
@@ -873,12 +890,21 @@ export default function Admin() {
                 </select>
               </div>
               <div>
-                <label>Course unit (optional)</label>
-                <input
+                <label>Course unit</label>
+                <select
                   value={examNotice.unit}
                   onChange={(e) => setExamNotice({ ...examNotice, unit: e.target.value })}
-                  placeholder="e.g. CDS 2104 · Statistical Learning"
-                />
+                >
+                  <option value="">General / No specific unit</option>
+                  {units.map((u) => {
+                    const label = u.code ? `${u.code} · ${u.name}` : u.name;
+                    return (
+                      <option key={u.id} value={label}>
+                        {label}
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
             </div>
             <label>CAT / Exam title</label>
@@ -888,7 +914,7 @@ export default function Admin() {
               onChange={(e) => setExamNotice({ ...examNotice, title: e.target.value })}
               placeholder="e.g. CAT 1 Written Sit-In / Main Semester Exam"
             />
-            <div className="two-col">
+            <div className="two-inputs">
               <div>
                 <label>Date</label>
                 <input
@@ -933,15 +959,20 @@ export default function Admin() {
           <div>
             <h2>Portal usage ({usageLogs.length})</h2>
             <small className="muted">
-              Tracks sign-ins and material downloads by admission number.
+              Tracks sign-ins and material downloads. Downloading the CSV clears saved records so new ones start fresh.
             </small>
           </div>
           <div className="topbar-actions">
             <button type="button" className="button button-outline small" onClick={() => loadAll()}>
               Refresh
             </button>
-            <button type="button" className="button small" onClick={downloadUsageCsv}>
-              Download Usage (CSV)
+            <button
+              type="button"
+              className="button small"
+              disabled={usageLogs.length === 0 || busy === "usage_export"}
+              onClick={downloadUsageCsv}
+            >
+              {busy === "usage_export" ? "Exporting & Clearing…" : "Download Usage (CSV)"}
             </button>
             <button
               type="button"

@@ -293,16 +293,16 @@ async function runBackgroundReminderSync() {
         if (minsUntil >= 1 && minsUntil <= 45) {
           await sendOnce(`exam-soon-${ex.exam_date}-${ex.id}`, {
             title: `${exType} starting in ${minsUntil} min: ${ex.title}`,
-            body: `Starts at ${startStr} · ${ex.venue || "Check dashboard"} — arrive early to be on time.`,
+            body: `Starts at ${startStr} · ${ex.venue || "Check CATs & Exams"} — arrive early to be on time.`,
             tag: `exam-soon-${ex.id}`,
-            to: "/dashboard"
+            to: "/exams"
           });
         } else if (minsUntil > 45 && minsUntil <= 180) {
           await sendOnce(`exam-early-${ex.exam_date}-${ex.id}`, {
             title: `${exType} today at ${startStr}: ${ex.title}`,
             body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.venue || "Venue TBA"}`,
             tag: `exam-early-${ex.id}`,
-            to: "/dashboard"
+            to: "/exams"
           });
         } else {
           const startOfExam = new Date(`${ex.exam_date}T00:00:00`);
@@ -312,7 +312,7 @@ async function runBackgroundReminderSync() {
               title: `Tomorrow ${exType}: ${ex.title}`,
               body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${startStr} · ${ex.venue || "Venue TBA"}`,
               tag: `exam-tmrw-${ex.id}`,
-              to: "/dashboard"
+              to: "/exams"
             });
           }
         }
@@ -323,7 +323,7 @@ async function runBackgroundReminderSync() {
           title: `New ${exType} announcement: ${ex.title}`,
           body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${String(ex.start_time || "").slice(0, 5)} · ${ex.venue || "Venue TBA"}`,
           tag: `new-exam-${ex.id}`,
-          to: "/dashboard"
+          to: "/exams"
         });
       }
     }

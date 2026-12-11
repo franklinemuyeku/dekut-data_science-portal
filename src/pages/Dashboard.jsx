@@ -162,17 +162,26 @@ export default function Dashboard({ profile }) {
       </div>
 
       <div className="content-grid">
-        <section className="panel">
+        <section className="panel dashboard-block exam-special-panel">
           <div className="panel-title">
-            <h2>{getReminderHeading()}</h2>
-            <Link to="/timetable">Full week</Link>
+            <div>
+              <p className="eyebrow" style={{ marginBottom: "4px" }}>
+                DAILY TIMETABLE BRIEFING
+              </p>
+              <h2>{getReminderHeading()}</h2>
+            </div>
+            <Link className="status-badge soon" to="/timetable">
+              Full week →
+            </Link>
           </div>
           {reminderLessons.length ? (
             reminderLessons.map((x) => {
               const lessonState = getLessonStatus(x, now);
               return (
                 <article className="list-row" key={x.id}>
-                  <div className="date-chip">{x.day_of_week?.slice(0, 3).toUpperCase()}</div>
+                  <div className="date-chip exam-date-chip">
+                    {x.day_of_week?.slice(0, 3).toUpperCase()}
+                  </div>
                   <div className="grow">
                     <b>{x.title}</b>
                     <small>
@@ -190,17 +199,31 @@ export default function Dashboard({ profile }) {
           )}
         </section>
 
-        <section className="panel">
+        <section className="panel dashboard-block exam-special-panel">
           <div className="panel-title">
-            <h2>Class changes & notices</h2>
-            <Link to="/announcements">View all</Link>
+            <div>
+              <p className="eyebrow" style={{ marginBottom: "4px" }}>
+                PORTAL ANNOUNCEMENTS
+              </p>
+              <h2>Class changes &amp; notices</h2>
+            </div>
+            <Link className="status-badge soon" to="/announcements">
+              View all →
+            </Link>
           </div>
           {notices.length ? (
             notices.map((n) => (
-              <article className="notice-row" key={n.id}>
-                <b>{n.title}</b>
-                <small>{new Date(n.created_at).toLocaleDateString()}</small>
-                <p>{n.body}</p>
+              <article className="list-row" key={n.id}>
+                <div className="date-chip exam-date-chip">
+                  {new Date(n.created_at).toLocaleDateString("en", {
+                    day: "2-digit",
+                    month: "short"
+                  })}
+                </div>
+                <div className="grow">
+                  <b>{n.title}</b>
+                  <p className="exam-notes">{n.body}</p>
+                </div>
               </article>
             ))
           ) : (
@@ -209,7 +232,10 @@ export default function Dashboard({ profile }) {
         </section>
       </div>
 
-      <section className="panel table-panel exam-special-panel" aria-label="CATs and Exams Announcements">
+      <section
+        className="panel table-panel dashboard-block exam-special-panel"
+        aria-label="CATs and Exams Announcements"
+      >
         <div className="panel-title">
           <div>
             <p className="eyebrow" style={{ marginBottom: "4px" }}>
@@ -217,9 +243,9 @@ export default function Dashboard({ profile }) {
             </p>
             <h2>CATs &amp; Exams Announcements</h2>
           </div>
-          <span className="status-badge soon">
-            {examNotices.length} {examNotices.length === 1 ? "Schedule" : "Schedules"}
-          </span>
+          <Link className="status-badge soon" to="/exams">
+            View all ({examNotices.length}) →
+          </Link>
         </div>
         {examNotices.length ? (
           examNotices.map((ex) => {
@@ -258,17 +284,24 @@ export default function Dashboard({ profile }) {
         )}
       </section>
 
-      <section className="panel table-panel">
+      <section className="panel table-panel dashboard-block exam-special-panel">
         <div className="panel-title">
-          <h2>Assignment reminders</h2>
-          <Link to="/assignments">View all</Link>
+          <div>
+            <p className="eyebrow" style={{ marginBottom: "4px" }}>
+              COURSEWORK DEADLINES
+            </p>
+            <h2>Assignment reminders</h2>
+          </div>
+          <Link className="status-badge soon" to="/assignments">
+            View all →
+          </Link>
         </div>
         {assignments.length ? (
           assignments.map((a) => {
             const st = getAssignmentStatus(a, now);
             return (
               <article className="list-row" key={a.id}>
-                <div className="date-chip">
+                <div className="date-chip exam-date-chip">
                   {new Date(`${a.due_date}T00:00:00`).toLocaleDateString("en", {
                     day: "2-digit",
                     month: "short"
