@@ -413,10 +413,11 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
     return {
       text:
         "Here is what I can answer:\n" +
-        "• Portal & System Info: who developed the portal, how to preview files, export PDFs, or contact admin.\n" +
+        "• CATs & Exams: assessment dates, start times, venues, and instructions.\n" +
+        "• General Notices: latest announcements, class changes, and alerts.\n" +
         "• Assignments & Materials: upcoming deadlines, course units, notes, slides, and datasets.\n" +
         "• Timetable & Classes: what's happening now, next class, or any weekday's lessons.\n" +
-        "• Announcements: recent class changes and notices.\n" +
+        "• Portal & System Info: who developed the portal, how to preview files, export PDFs, or contact admin.\n" +
         "• General & Career Q&A: Data Science marketability, career paths, skills, AI/ML concepts, Python, SQL, and Stats.",
       actions: []
     };
@@ -459,9 +460,10 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
   }
 
   // Check strong general/career matches early unless the user is explicitly asking about portal items
-  const explicitPortalNoun = /\b(assignment|assignments|cat|cats|exam|exams|sit-in|assessment|deadline|due|material|materials|note|notes|slide|slides|unit|units|lesson|lessons|class|classes|timetable|schedule|venue|room|lecturer|announcement|announcements|notice|notices)\b/.test(
-    lower
-  );
+  const explicitPortalNoun =
+    /(\b(assignment|assignments|cat|cats|exam|exams|sit-in|sitting|assessment|assessments|midterm|finals?|deadline|due|material|materials|note|notes|slide|slides|unit|units|lesson|lessons|class|classes|timetable|schedule|venue|room|lecturer|announcement|announcements|notice|notices|memo|news)\b|cat\s*&?\s*exam|catsexam)/i.test(
+      lower
+    );
   if (!explicitPortalNoun) {
     const earlyGeneral = matchKnowledgeBase(lower, [...GENERAL_KB, ...STUDY_KB], 4);
     if (earlyGeneral) {
@@ -473,7 +475,10 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
   }
 
   // 2b. CATs & Exams special announcements intent
-  const asksExams = /\b(cat|cats|exam|exams|sit-in|sitting|assessment|assessments)\b/.test(lower);
+  const asksExams =
+    /(\b(cat|cats|exam|exams|sit-in|sitting|assessment|assessments|midterm|finals?)\b|cat\s*&?\s*exam|catsexam)/i.test(
+      lower
+    );
   if (asksExams && !/\b(assignment|homework|submission|submit)\b/.test(lower)) {
     if (examAnnouncements.length === 0) {
       return {
@@ -481,16 +486,113 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
         actions: [{ label: "Open CATs & Exams", to: "/exams" }]
       };
     }
-    const lines = examAnnouncements.slice(0, 5).map((ex) => {
+
+    const wantsOnlyCats =
+      /\bcats?\b/.test(lower) &&
+      !/\bexams?\b/.test(lower) &&
+      !/catsexam|cat\s*&?\s*exam/i.test(lower);
+    const wantsOnlyExams =
+      /\bexams?\b/.test(lower) &&
+      !/\bcats?\b/.test(lower) &&
+      !/catsexam|cat\s*&?\s*exam/i.test(lower);
+
+    let filteredExams = examAnnouncements;
+    if (wantsOnlyCats) {
+      const onlyCats = examAnnouncements.filter(
+        (ex) => String(ex.exam_type || "CAT").toUpperCase() === "CAT"
+      );
+      if (onlyCats.length > 0) filteredExams = onlyCats;
+    } else if (wantsOnlyExams) {
+      const onlyExams = examAnnouncements.filter(
+        (ex) => String(ex.exam_type || "").toUpperCase() === "EXAM"
+      );
+      if (onlyExams.length > 0) filteredExams = onlyExams;
+    }
+
+    const searchTokens = tokens.filter(
+      (t) => !["cat", "cats", "exam", "exams", "catsexams", "catsexam", "assessment", "assessments", "upcoming", "schedule", "sit-in", "sitting", "about"].includes(t)
+    );
+    if (searchTokens.length > 0) {
+      const scored = filteredExams
+        .map((ex) => ({
+          item: ex,
+          score: scoreTextMatch(
+            searchTokens,
+            `${ex.exam_type || ""} ${ex.title} ${ex.unit || ""} ${ex.venue || ""} ${ex.notes || ""}`
+          )
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score);
+      if (scored.length > 0) filteredExams = scored.map((x) => x.item);
+    }
+
+    const lines = filteredExams.slice(0, 5).map((ex) => {
       const st = getExamStatus(ex, now);
       const startStr = String(ex.start_time || "").slice(0, 5);
       const unitTag = ex.unit ? `${ex.unit} · ` : "";
       const venueTag = ex.venue ? ` · ${ex.venue}` : "";
-      return `• [${ex.exam_type || "CAT"}] ${ex.title} — ${unitTag}${ex.exam_date} at ${startStr}${venueTag} (${st.label})`;
+      const noteTag = ex.notes ? `\n  Note: ${ex.notes}` : "";
+      return `• [${ex.exam_type || "CAT"}] ${ex.title} — ${unitTag}${ex.exam_date} at ${startStr}${venueTag} (${st.label})${noteTag}`;
     });
+    const extra = filteredExams.length > 5 ? `\n(+ ${filteredExams.length - 5} more on CATs & Exams page)` : "";
     return {
-      text: `CATs & Exams schedule (${examAnnouncements.length}):\n${lines.join("\n")}`,
+      text: `CATs & Exams schedule (${filteredExams.length}):\n${lines.join("\n")}${extra}`,
       actions: [{ label: "Open CATs & Exams", to: "/exams" }]
+    };
+  }
+
+  // 2c. General Notices & Announcements intent (checked BEFORE timetable so "notices today" or "class change notice" isn't hijacked)
+  const asksAnnouncements = /\b(announcement|announcements|notice|notices|news|memo|circular|update|updates|cancel|cancelled|reschedule)\b/.test(
+    lower
+  );
+  if (asksAnnouncements) {
+    if (announcements.length === 0) {
+      return {
+        text: "There are no general announcements or class change notices posted yet.",
+        actions: [{ label: "View Notices", to: "/announcements" }]
+      };
+    }
+
+    const searchTokens = tokens.filter(
+      (t) =>
+        ![
+          "announcement",
+          "announcements",
+          "notice",
+          "notices",
+          "general",
+          "latest",
+          "recent",
+          "new",
+          "today",
+          "now",
+          "update",
+          "updates",
+          "news",
+          "class",
+          "change",
+          "changes"
+        ].includes(t)
+    );
+    let matches = announcements;
+    if (searchTokens.length > 0) {
+      const scored = announcements
+        .map((a) => ({
+          item: a,
+          score: scoreTextMatch(searchTokens, `${a.title} ${a.body}`)
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score);
+      if (scored.length > 0) matches = scored.map((x) => x.item);
+    }
+
+    const shown = matches.slice(0, 4).map(
+      (a) => `• ${a.title} (${new Date(a.created_at).toLocaleDateString()}): ${a.body}`
+    );
+    const extra = matches.length > 4 ? `\n(+ ${matches.length - 4} more on Notices page)` : "";
+    return {
+      text: `General notices & announcements (${matches.length}):\n${shown.join("\n")}${extra}`,
+      actions: [{ label: "View All Notices", to: "/announcements" }]
     };
   }
 
@@ -678,23 +780,6 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
     };
   }
 
-  // 6. Announcements intent
-  if (/\b(announcement|announcements|notice|notices|update|updates|cancel|cancelled|reschedule)\b/.test(lower)) {
-    if (announcements.length === 0) {
-      return {
-        text: "There are no announcements or class change notices posted yet.",
-        actions: [{ label: "View Notices", to: "/announcements" }]
-      };
-    }
-    const latest = announcements.slice(0, 3).map(
-      (a) => `• ${a.title} (${new Date(a.created_at).toLocaleDateString()}): ${a.body}`
-    );
-    return {
-      text: `Latest announcements:\n${latest.join("\n")}`,
-      actions: [{ label: "View All Notices", to: "/announcements" }]
-    };
-  }
-
   // 7. General & Data Science study KB (careers, marketability, Python, SQL, ML, Statistics, Git)
   const generalOrStudyHit = matchKnowledgeBase(lower, [...GENERAL_KB, ...STUDY_KB], 2);
   if (generalOrStudyHit) {
@@ -745,10 +830,12 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
   return {
     text:
       `I couldn't find an exact match for that${firstName}. Try asking about:\n` +
+      "• CATs & Exams (dates, times, venues, instructions)\n" +
+      "• General notices & class updates\n" +
       "• Upcoming assignments or deadlines\n" +
       "• Course materials, notes, or units\n" +
       "• Next class or weekly timetable\n" +
-      "• Data Science concepts (Python, SQL, ML, Statistics)\n\n" +
+      "• Data Science concepts & careers (Python, SQL, ML, Statistics)\n\n" +
       "If you need direct help from the admin, you can send a message on Write to Admin.",
     actions: [{ label: "Write to Admin", to: "/feedback" }]
   };

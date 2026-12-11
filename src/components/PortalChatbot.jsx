@@ -11,11 +11,12 @@ import {
 import { answerStudentQuestion } from "../utils/chatbotEngine";
 
 const QUICK_PROMPTS = [
+  "Any upcoming CATs & Exams?",
+  "Latest general notices",
   "What is my next class?",
   "Any upcoming assignments?",
   "List course units",
-  "Is data science marketable?",
-  "Who is the developer?"
+  "Is data science marketable?"
 ];
 
 export default function PortalChatbot({ profile }) {
@@ -35,7 +36,7 @@ export default function PortalChatbot({ profile }) {
     {
       id: "bot-welcome",
       sender: "bot",
-      text: `Hello${profile?.first_name ? ` ${profile.first_name}` : ""}! Ask me about assignments, course materials, class times, notices, or general Data Science topics.`,
+      text: `Hello${profile?.first_name ? ` ${profile.first_name}` : ""}! Ask me about CATs & Exams, general notices, assignments, course materials, class times, or general Data Science topics.`,
       actions: []
     }
   ]);
@@ -154,7 +155,8 @@ export default function PortalChatbot({ profile }) {
       ctx.units.length +
       ctx.materials.length +
       ctx.assignments.length +
-      ctx.announcements.length;
+      ctx.announcements.length +
+      ctx.examAnnouncements.length;
     if (totalItems === 0 && !loadingData) {
       ctx = await refreshContext();
     }
