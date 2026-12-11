@@ -1884,3 +1884,50 @@ code {
     border-color: var(--accent);
     color: var(--accent);
 }
+
+.exam-special-panel {
+    border-left: 4px solid var(--gold);
+    background: linear-gradient(180deg, rgba(254, 252, 232, 0.94), rgba(255, 255, 255, 0.93));
+}
+
+.exam-date-chip {
+    background: var(--gold-soft);
+    border-color: var(--gold-border);
+    color: var(--accent);
+}
+
+.exam-title-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.exam-type-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+.exam-type-pill.cat {
+    background: var(--gold-soft);
+    color: var(--gold-deep);
+    border: 1px solid var(--gold-border);
+}
+
+.exam-type-pill.exam {
+    background: var(--accent);
+    color: #fde047;
+    border: 1px solid var(--accent);
+}
+
+.exam-notes {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}

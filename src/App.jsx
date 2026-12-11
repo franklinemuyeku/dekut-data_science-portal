@@ -5,6 +5,7 @@ import {
   isLiveSupabase,
   listAnnouncements,
   listAssignments,
+  listExamAnnouncements,
   listLessons,
   listMaterials,
   subscribePortalAuth
@@ -53,17 +54,19 @@ export default function App() {
   }, [navigate]);
 
   const syncPortalReminders = useCallback(async () => {
-    const [lessonsRes, assignmentsRes, materialsRes, noticesRes] = await Promise.all([
+    const [lessonsRes, assignmentsRes, materialsRes, noticesRes, examRes] = await Promise.all([
       listLessons(),
       listAssignments(),
       listMaterials(),
-      listAnnouncements()
+      listAnnouncements(),
+      listExamAnnouncements()
     ]);
     await checkPortalRemindersNow({
       lessons: lessonsRes.data || [],
       assignments: assignmentsRes.data || [],
       materials: materialsRes.data || [],
-      announcements: noticesRes.data || []
+      announcements: noticesRes.data || [],
+      examAnnouncements: examRes.data || []
     });
   }, []);
 

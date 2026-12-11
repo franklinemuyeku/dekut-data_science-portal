@@ -201,6 +201,19 @@ const initialDemoState = () => ({
       body: "Download the Week 4 regression starter pack from Materials and submit your notebook before Friday 5:00 PM.",
       created_at: new Date(Date.now() - 72000000).toISOString()
     }
+  ],
+  exam_announcements: [
+    {
+      id: "demo-exam-1",
+      exam_type: "CAT",
+      unit: "CDS 2104 · Statistical Learning",
+      title: "CAT 1 Sit-In Assessment",
+      exam_date: offsetDate(1),
+      start_time: "09:00",
+      venue: "Resource Centre Lab 2",
+      notes: "Arrive 20 minutes early with your student ID and scientific calculator.",
+      created_at: new Date().toISOString()
+    }
   ]
 });
 
@@ -947,6 +960,67 @@ export async function removeAnnouncement(id) {
     });
   }
   demoState.announcements = demoState.announcements.filter((a) => a.id !== id);
+  return { error: null };
+}
+
+export async function listExamAnnouncements({ limit = null } = {}) {
+  if (supabase) {
+    const { data, error } = await supabase.rpc("portal_list_exam_announcements");
+    if (error) return { data: null, error };
+    const rows = data || [];
+    return { data: limit ? rows.slice(0, limit) : rows, error: null };
+  }
+  const rows = [...(demoState.exam_announcements || [])].sort((a, b) =>
+    `${a.exam_date}${a.start_time || ""}`.localeCompare(`${b.exam_date}${b.start_time || ""}`)
+  );
+  return { data: limit ? rows.slice(0, limit) : rows, error: null };
+}
+
+export async function createExamAnnouncement(entry) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  const cleanType = String(entry.exam_type || "CAT").toUpperCase() === "EXAM" ? "EXAM" : "CAT";
+  if (supabase) {
+    return supabase.rpc("admin_create_exam_announcement", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_exam_type: cleanType,
+      p_unit: (entry.unit || "").trim(),
+      p_title: entry.title.trim(),
+      p_exam_date: entry.exam_date,
+      p_start_time: entry.start_time,
+      p_venue: (entry.venue || "").trim(),
+      p_notes: (entry.notes || "").trim()
+    });
+  }
+
+  demoState.exam_announcements.unshift({
+    id: `demo-exam-${Date.now()}`,
+    exam_type: cleanType,
+    unit: (entry.unit || "").trim(),
+    title: entry.title.trim(),
+    exam_date: entry.exam_date,
+    start_time: entry.start_time,
+    venue: (entry.venue || "").trim(),
+    notes: (entry.notes || "").trim(),
+    created_at: new Date().toISOString()
+  });
+  return { error: null };
+}
+
+export async function removeExamAnnouncement(id) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+
+  if (supabase) {
+    return supabase.rpc("admin_delete_exam_announcement", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: id
+    });
+  }
+  demoState.exam_announcements = (demoState.exam_announcements || []).filter((e) => e.id !== id);
   return { error: null };
 }
 

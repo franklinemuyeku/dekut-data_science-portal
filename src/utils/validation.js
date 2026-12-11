@@ -312,3 +312,41 @@ export function getAssignmentStatus(assignment, now = new Date()) {
   }
   return { label: "Upcoming", tone: "upcoming" };
 }
+
+export function getExamStatus(exam, now = new Date()) {
+  if (!exam?.exam_date || !exam?.start_time) {
+    return { label: "Scheduled", tone: "upcoming" };
+  }
+  const timePart = String(exam.start_time).slice(0, 5);
+  const start = new Date(`${exam.exam_date}T${timePart}:00`);
+  if (Number.isNaN(start.getTime())) {
+    return { label: "Scheduled", tone: "upcoming" };
+  }
+
+  const diffMins = Math.round((start.getTime() - now.getTime()) / 60000);
+  if (diffMins < -120) {
+    return { label: "Completed", tone: "past" };
+  }
+  if (diffMins <= 0) {
+    return { label: "In progress", tone: "live" };
+  }
+  if (diffMins <= 60) {
+    return { label: `Starts in ${Math.max(1, diffMins)}m`, tone: "live" };
+  }
+
+  const todayStr = getLocalDateString(now);
+  if (exam.exam_date === todayStr) {
+    return { label: `Today · ${timePart}`, tone: "live" };
+  }
+
+  const startOfToday = new Date(`${todayStr}T00:00:00`);
+  const startOfExam = new Date(`${exam.exam_date}T00:00:00`);
+  const diffDays = Math.round((startOfExam.getTime() - startOfToday.getTime()) / 86400000);
+  if (diffDays === 1) {
+    return { label: `Tomorrow · ${timePart}`, tone: "soon" };
+  }
+  if (diffDays <= 7) {
+    return { label: `In ${diffDays} days`, tone: "soon" };
+  }
+  return { label: "Scheduled", tone: "upcoming" };
+}

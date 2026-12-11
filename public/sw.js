@@ -144,11 +144,12 @@ async function runBackgroundReminderSync() {
   if (!state || !state.enabled || !state.supabaseUrl || !state.supabaseAnonKey) return;
   if (self.Notification?.permission !== "granted") return;
 
-  const [lessons, assignments, materials, announcements] = await Promise.all([
+  const [lessons, assignments, materials, announcements, examAnnouncements] = await Promise.all([
     fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_lessons"),
     fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_assignments"),
     fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_materials"),
-    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_announcements")
+    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_announcements"),
+    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_exam_announcements")
   ]);
 
   const now = new Date();
@@ -279,6 +280,54 @@ async function runBackgroundReminderSync() {
       }
     }
     state.announcementIds = announcements.map((n) => n.id);
+  }
+
+  if (Array.isArray(examAnnouncements)) {
+    const startOfToday = new Date(`${todayStr}T00:00:00`);
+    for (const ex of examAnnouncements) {
+      if (ex.exam_date && ex.start_time) {
+        const exType = String(ex.exam_type || "CAT").toUpperCase() === "EXAM" ? "EXAM" : "CAT";
+        const startStr = String(ex.start_time).slice(0, 5);
+        const start = new Date(`${ex.exam_date}T${startStr}:00`);
+        const minsUntil = Math.round((start.getTime() - now.getTime()) / 60000);
+        if (minsUntil >= 1 && minsUntil <= 45) {
+          await sendOnce(`exam-soon-${ex.exam_date}-${ex.id}`, {
+            title: `${exType} starting in ${minsUntil} min: ${ex.title}`,
+            body: `Starts at ${startStr} · ${ex.venue || "Check dashboard"} — arrive early to be on time.`,
+            tag: `exam-soon-${ex.id}`,
+            to: "/dashboard"
+          });
+        } else if (minsUntil > 45 && minsUntil <= 180) {
+          await sendOnce(`exam-early-${ex.exam_date}-${ex.id}`, {
+            title: `${exType} today at ${startStr}: ${ex.title}`,
+            body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.venue || "Venue TBA"}`,
+            tag: `exam-early-${ex.id}`,
+            to: "/dashboard"
+          });
+        } else {
+          const startOfExam = new Date(`${ex.exam_date}T00:00:00`);
+          const diffDays = Math.round((startOfExam.getTime() - startOfToday.getTime()) / 86400000);
+          if (diffDays === 1) {
+            await sendOnce(`exam-tmrw-${todayStr}-${ex.id}`, {
+              title: `Tomorrow ${exType}: ${ex.title}`,
+              body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${startStr} · ${ex.venue || "Venue TBA"}`,
+              tag: `exam-tmrw-${ex.id}`,
+              to: "/dashboard"
+            });
+          }
+        }
+      }
+      if (Array.isArray(state.examAnnouncementIds) && !state.examAnnouncementIds.includes(ex.id)) {
+        const exType = String(ex.exam_type || "CAT").toUpperCase();
+        await sendOnce(`new-exam-${ex.id}`, {
+          title: `New ${exType} announcement: ${ex.title}`,
+          body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${String(ex.start_time || "").slice(0, 5)} · ${ex.venue || "Venue TBA"}`,
+          tag: `new-exam-${ex.id}`,
+          to: "/dashboard"
+        });
+      }
+    }
+    state.examAnnouncementIds = examAnnouncements.map((ex) => ex.id);
   }
 
   state.sent = sent;

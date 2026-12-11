@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { listAnnouncements, listAssignments, listLessons } from "../services/portalApi";
+import {
+  listAnnouncements,
+  listAssignments,
+  listExamAnnouncements,
+  listLessons
+} from "../services/portalApi";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
 import {
   getAssignmentStatus,
+  getExamStatus,
   getLessonStatus,
   getScheduleBriefing
 } from "../utils/validation";
@@ -12,12 +18,14 @@ export default function Dashboard({ profile }) {
   const [allLessons, setAllLessons] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [examNotices, setExamNotices] = useState([]);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     listLessons().then(({ data }) => setAllLessons(data || []));
     listAssignments({ limit: 3 }).then(({ data }) => setAssignments(data || []));
     listAnnouncements({ limit: 3 }).then(({ data }) => setNotices(data || []));
+    listExamAnnouncements().then(({ data }) => setExamNotices(data || []));
   }, []);
 
   useEffect(() => {
@@ -200,6 +208,55 @@ export default function Dashboard({ profile }) {
           )}
         </section>
       </div>
+
+      <section className="panel table-panel exam-special-panel" aria-label="CATs and Exams Announcements">
+        <div className="panel-title">
+          <div>
+            <p className="eyebrow" style={{ marginBottom: "4px" }}>
+              SPECIAL ASSESSMENT BRIEFING
+            </p>
+            <h2>CATs &amp; Exams Announcements</h2>
+          </div>
+          <span className="status-badge soon">
+            {examNotices.length} {examNotices.length === 1 ? "Schedule" : "Schedules"}
+          </span>
+        </div>
+        {examNotices.length ? (
+          examNotices.map((ex) => {
+            const examStatus = getExamStatus(ex, now);
+            const isExam = String(ex.exam_type || "CAT").toUpperCase() === "EXAM";
+            return (
+              <article className="list-row exam-row" key={ex.id}>
+                <div className="date-chip exam-date-chip">
+                  {new Date(`${ex.exam_date}T00:00:00`).toLocaleDateString("en", {
+                    day: "2-digit",
+                    month: "short"
+                  })}
+                </div>
+                <div className="grow">
+                  <div className="exam-title-line">
+                    <span className={`exam-type-pill ${isExam ? "exam" : "cat"}`}>
+                      {isExam ? "EXAM" : "CAT"}
+                    </span>
+                    <b>{ex.title}</b>
+                  </div>
+                  <small>
+                    {ex.unit ? `${ex.unit} · ` : ""}
+                    Starts {String(ex.start_time || "").slice(0, 5)} ·{" "}
+                    {ex.venue || "Venue TBA"}
+                  </small>
+                  {ex.notes && <p className="exam-notes">{ex.notes}</p>}
+                </div>
+                <span className={`status-badge ${examStatus.tone}`}>{examStatus.label}</span>
+              </article>
+            );
+          })
+        ) : (
+          <p className="muted">
+            No CAT or Exam announcements have been posted by the admin yet.
+          </p>
+        )}
+      </section>
 
       <section className="panel table-panel">
         <div className="panel-title">

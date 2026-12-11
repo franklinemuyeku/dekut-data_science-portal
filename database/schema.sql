@@ -165,6 +165,18 @@ create table if not exists public.announcements (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.exam_announcements (
+  id uuid primary key default gen_random_uuid(),
+  exam_type text not null default 'CAT' check (exam_type in ('CAT', 'EXAM')),
+  unit text,
+  title text not null,
+  exam_date date not null,
+  start_time time not null,
+  venue text,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.student_reviews (
   id uuid primary key default gen_random_uuid(),
   admission_number text not null,
@@ -379,6 +391,7 @@ alter table public.units enable row level security;
 alter table public.materials enable row level security;
 alter table public.assignments enable row level security;
 alter table public.announcements enable row level security;
+alter table public.exam_announcements enable row level security;
 alter table public.student_reviews enable row level security;
 alter table public.usage_logs enable row level security;
 
@@ -453,6 +466,18 @@ as $$
   select * from public.announcements order by created_at desc;
 $$;
 
+create or replace function public.portal_list_exam_announcements()
+returns setof public.exam_announcements
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.exam_announcements
+  order by exam_date asc, start_time asc, created_at desc;
+$$;
+
 create or replace function public.portal_list_assignments()
 returns setof public.assignments
 language sql
@@ -471,6 +496,8 @@ revoke all on function public.portal_list_materials() from public;
 grant execute on function public.portal_list_materials() to anon, authenticated;
 revoke all on function public.portal_list_announcements() from public;
 grant execute on function public.portal_list_announcements() to anon, authenticated;
+revoke all on function public.portal_list_exam_announcements() from public;
+grant execute on function public.portal_list_exam_announcements() to anon, authenticated;
 revoke all on function public.portal_list_assignments() from public;
 grant execute on function public.portal_list_assignments() to anon, authenticated;
 
@@ -792,6 +819,59 @@ begin
 end;
 $$;
 
+create or replace function public.admin_create_exam_announcement(
+  p_email text,
+  p_admission text,
+  p_exam_type text,
+  p_unit text,
+  p_title text,
+  p_exam_date date,
+  p_start_time time,
+  p_venue text default null,
+  p_notes text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_type text;
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Administrator privileges required.';
+  end if;
+  clean_type := upper(trim(coalesce(p_exam_type, 'CAT')));
+  if clean_type not in ('CAT', 'EXAM') then
+    raise exception 'Assessment type must be CAT or EXAM.';
+  end if;
+  insert into public.exam_announcements (exam_type, unit, title, exam_date, start_time, venue, notes)
+  values (
+    clean_type,
+    nullif(trim(coalesce(p_unit, '')), ''),
+    trim(p_title),
+    p_exam_date,
+    p_start_time,
+    nullif(trim(coalesce(p_venue, '')), ''),
+    nullif(trim(coalesce(p_notes, '')), '')
+  );
+end;
+$$;
+
+create or replace function public.admin_delete_exam_announcement(p_email text, p_admission text, p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Administrator privileges required.';
+  end if;
+  delete from public.exam_announcements where id = p_id;
+end;
+$$;
+
 create or replace function public.admin_list_approved_students(p_email text, p_admission text)
 returns setof public.approved_students
 language plpgsql
@@ -994,6 +1074,10 @@ revoke all on function public.admin_create_announcement(text, text, text, text) 
 grant execute on function public.admin_create_announcement(text, text, text, text) to anon, authenticated;
 revoke all on function public.admin_delete_announcement(text, text, uuid) from public;
 grant execute on function public.admin_delete_announcement(text, text, uuid) to anon, authenticated;
+revoke all on function public.admin_create_exam_announcement(text, text, text, text, text, date, time, text, text) from public;
+grant execute on function public.admin_create_exam_announcement(text, text, text, text, text, date, time, text, text) to anon, authenticated;
+revoke all on function public.admin_delete_exam_announcement(text, text, uuid) from public;
+grant execute on function public.admin_delete_exam_announcement(text, text, uuid) to anon, authenticated;
 revoke all on function public.admin_list_approved_students(text, text) from public;
 grant execute on function public.admin_list_approved_students(text, text) to anon, authenticated;
 revoke all on function public.admin_insert_approved_students(text, text, jsonb) from public;
@@ -1017,7 +1101,7 @@ grant execute on function public.admin_delete_review(text, text, uuid) to anon, 
 
 -- Explicit table grants so anon/authenticated never receive "permission denied for table ...".
 grant usage on schema public to anon, authenticated;
-grant select on table public.lessons, public.units, public.materials, public.assignments, public.announcements to anon, authenticated;
+grant select on table public.lessons, public.units, public.materials, public.assignments, public.announcements, public.exam_announcements to anon, authenticated;
 grant insert on table public.usage_logs to anon, authenticated;
 
 -- RLS policies:
@@ -1105,6 +1189,22 @@ for update to authenticated using (public.is_admin()) with check (public.is_admi
 
 drop policy if exists "admins delete announcements" on public.announcements;
 create policy "admins delete announcements" on public.announcements
+for delete to authenticated using (public.is_admin());
+
+drop policy if exists "signed in users read exam announcements" on public.exam_announcements;
+create policy "signed in users read exam announcements" on public.exam_announcements
+for select to anon, authenticated using (true);
+
+drop policy if exists "admins insert exam announcements" on public.exam_announcements;
+create policy "admins insert exam announcements" on public.exam_announcements
+for insert to authenticated with check (public.is_admin());
+
+drop policy if exists "admins update exam announcements" on public.exam_announcements;
+create policy "admins update exam announcements" on public.exam_announcements
+for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "admins delete exam announcements" on public.exam_announcements;
+create policy "admins delete exam announcements" on public.exam_announcements
 for delete to authenticated using (public.is_admin());
 
 drop policy if exists "admin reads usage logs" on public.usage_logs;

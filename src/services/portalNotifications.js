@@ -277,13 +277,20 @@ async function syncReminderStateToSw(baseline = null, sent = null) {
       assignmentIds: currentBaseline.assignmentIds || null,
       materialIds: currentBaseline.materialIds || null,
       announcementIds: currentBaseline.announcementIds || null,
+      examAnnouncementIds: currentBaseline.examAnnouncementIds || null,
       sent: currentSent
     }
   });
 }
 
 export async function checkPortalRemindersNow(
-  { lessons = [], assignments = [], materials = [], announcements = [] },
+  {
+    lessons = [],
+    assignments = [],
+    materials = [],
+    announcements = [],
+    examAnnouncements = []
+  },
   now = new Date()
 ) {
   const alertsActive = getPermissionState() === "granted" && readAlertsEnabledPref();
@@ -452,6 +459,65 @@ export async function checkPortalRemindersNow(
           });
         }
       }
+
+      const prevExams = new Set(baseline.examAnnouncementIds || []);
+      for (const ex of examAnnouncements) {
+        if (!prevExams.has(ex.id)) {
+          const exType = String(ex.exam_type || "CAT").toUpperCase();
+          const startStr = String(ex.start_time || "").slice(0, 5);
+          await notifyOnce(`new-exam-${ex.id}`, {
+            title: `New ${exType} announcement: ${ex.title}`,
+            body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${startStr} · ${ex.venue || "Venue TBA"}`,
+            tag: `new-exam-${ex.id}`,
+            to: "/dashboard"
+          });
+        }
+      }
+    }
+
+    // 4. Early CATs & Exams starting reminders (up to 3 hours & 45 min ahead so students arrive on time)
+    for (const ex of examAnnouncements) {
+      if (!ex.exam_date || !ex.start_time) continue;
+      const exType = String(ex.exam_type || "CAT").toUpperCase() === "EXAM" ? "EXAM" : "CAT";
+      const startStr = String(ex.start_time).slice(0, 5);
+      const start = new Date(`${ex.exam_date}T${startStr}:00`);
+      if (Number.isNaN(start.getTime())) continue;
+
+      const minsUntil = Math.round((start.getTime() - now.getTime()) / 60000);
+      if (minsUntil >= 1 && minsUntil <= 45) {
+        await notifyOnce(`exam-soon-${ex.exam_date}-${ex.id}`, {
+          title: `${exType} starting in ${minsUntil} min: ${ex.title}`,
+          body: `Starts at ${startStr} · ${ex.venue || "Check dashboard"} — head to the room early to be on time.`,
+          tag: `exam-soon-${ex.id}`,
+          to: "/dashboard",
+          renotify: true
+        });
+      } else if (minsUntil > 45 && minsUntil <= 180) {
+        await notifyOnce(`exam-early-${ex.exam_date}-${ex.id}`, {
+          title: `${exType} today at ${startStr}: ${ex.title}`,
+          body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.venue || "Venue TBA"} — arrive early ahead of check-in.`,
+          tag: `exam-early-${ex.id}`,
+          to: "/dashboard"
+        });
+      } else if (minsUntil <= 0 && minsUntil >= -5 && !sent[`exam-soon-${ex.exam_date}-${ex.id}`]) {
+        await notifyOnce(`exam-now-${ex.exam_date}-${ex.id}`, {
+          title: `${exType} starting now: ${ex.title}`,
+          body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.venue || "Venue TBA"}`,
+          tag: `exam-now-${ex.id}`,
+          to: "/dashboard"
+        });
+      } else {
+        const startOfExam = new Date(`${ex.exam_date}T00:00:00`);
+        const diffDays = Math.round((startOfExam.getTime() - startOfToday.getTime()) / 86400000);
+        if (diffDays === 1) {
+          await notifyOnce(`exam-tmrw-${todayStr}-${ex.id}`, {
+            title: `Tomorrow ${exType}: ${ex.title}`,
+            body: `${ex.unit ? `${ex.unit} · ` : ""}${ex.exam_date} at ${startStr} · ${ex.venue || "Venue TBA"}`,
+            tag: `exam-tmrw-${ex.id}`,
+            to: "/dashboard"
+          });
+        }
+      }
     }
   }
 
@@ -460,6 +526,7 @@ export async function checkPortalRemindersNow(
     assignmentIds: assignments.map((a) => a.id),
     materialIds: materials.map((m) => m.id),
     announcementIds: announcements.map((n) => n.id),
+    examAnnouncementIds: examAnnouncements.map((ex) => ex.id),
     updatedAt: now.toISOString()
   };
 

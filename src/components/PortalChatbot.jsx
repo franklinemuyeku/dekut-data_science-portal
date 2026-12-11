@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   listAnnouncements,
   listAssignments,
+  listExamAnnouncements,
   listLessons,
   listMaterials,
   listUnits
@@ -27,7 +28,8 @@ export default function PortalChatbot({ profile }) {
     units: [],
     materials: [],
     assignments: [],
-    announcements: []
+    announcements: [],
+    examAnnouncements: []
   });
   const [messages, setMessages] = useState(() => [
     {
@@ -54,19 +56,22 @@ export default function PortalChatbot({ profile }) {
 
   const refreshContext = useCallback(async () => {
     setLoadingData(true);
-    const [lessonsRes, unitsRes, materialsRes, assignmentsRes, noticesRes] = await Promise.all([
-      listLessons(),
-      listUnits(),
-      listMaterials(),
-      listAssignments(),
-      listAnnouncements()
-    ]);
+    const [lessonsRes, unitsRes, materialsRes, assignmentsRes, noticesRes, examRes] =
+      await Promise.all([
+        listLessons(),
+        listUnits(),
+        listMaterials(),
+        listAssignments(),
+        listAnnouncements(),
+        listExamAnnouncements()
+      ]);
     const nextCtx = {
       lessons: lessonsRes.data || [],
       units: unitsRes.data || [],
       materials: materialsRes.data || [],
       assignments: assignmentsRes.data || [],
-      announcements: noticesRes.data || []
+      announcements: noticesRes.data || [],
+      examAnnouncements: examRes.data || []
     };
     setPortalContext(nextCtx);
     setLoadingData(false);

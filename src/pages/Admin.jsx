@@ -4,6 +4,7 @@ import {
   clearUsageLogs,
   createAnnouncement,
   createAssignment,
+  createExamAnnouncement,
   createLesson,
   createUnit,
   deleteStudentReview,
@@ -11,6 +12,7 @@ import {
   listAnnouncements,
   listApprovedStudents,
   listAssignments,
+  listExamAnnouncements,
   listLessons,
   listMaterials,
   listStudentReviews,
@@ -19,6 +21,7 @@ import {
   markStudentReviewStatus,
   removeAnnouncement,
   removeAssignment,
+  removeExamAnnouncement,
   removeLesson,
   removeMaterialItem,
   removeUnit,
@@ -50,6 +53,15 @@ const EMPTY_ASSIGNMENT = {
 const EMPTY_UNIT = { name: "", code: "", description: "" };
 const EMPTY_MATERIAL = { title: "", unit_id: "", unit: "", description: "" };
 const EMPTY_NOTICE = { title: "", body: "" };
+const EMPTY_EXAM_NOTICE = {
+  exam_type: "CAT",
+  unit: "",
+  title: "",
+  exam_date: "",
+  start_time: "",
+  venue: "",
+  notes: ""
+};
 
 function formatFileSize(bytes) {
   if (!bytes) return "";
@@ -70,6 +82,7 @@ export default function Admin() {
   const [assignment, setAssignment] = useState(EMPTY_ASSIGNMENT);
   const [assignmentFile, setAssignmentFile] = useState(null);
   const [notice, setNotice] = useState(EMPTY_NOTICE);
+  const [examNotice, setExamNotice] = useState(EMPTY_EXAM_NOTICE);
   const [unitForm, setUnitForm] = useState(EMPTY_UNIT);
   const [material, setMaterial] = useState(EMPTY_MATERIAL);
   const [editingMaterialItem, setEditingMaterialItem] = useState(null);
@@ -84,6 +97,7 @@ export default function Admin() {
   const [assignments, setAssignments] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [examNotices, setExamNotices] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [studentCount, setStudentCount] = useState(0);
   const [usageLogs, setUsageLogs] = useState([]);
@@ -95,6 +109,7 @@ export default function Admin() {
       assignmentsRes,
       materialsRes,
       noticesRes,
+      examNoticesRes,
       reviewsRes,
       studentsRes,
       usageRes
@@ -104,6 +119,7 @@ export default function Admin() {
       listAssignments(),
       listMaterials(),
       listAnnouncements(),
+      listExamAnnouncements(),
       listStudentReviews(),
       listApprovedStudents(),
       listUsageLogs()
@@ -113,6 +129,7 @@ export default function Admin() {
     setAssignments(assignmentsRes.data || []);
     setMaterials(materialsRes.data || []);
     setNotices(noticesRes.data || []);
+    setExamNotices(examNoticesRes.data || []);
     setReviews(reviewsRes.data || []);
     setStudentCount((studentsRes.data || []).length);
     setUsageLogs(usageRes.data || []);
@@ -123,6 +140,7 @@ export default function Admin() {
       assignmentsRes.error ||
       materialsRes.error ||
       noticesRes.error ||
+      examNoticesRes.error ||
       reviewsRes.error ||
       studentsRes.error ||
       usageRes.error;
@@ -293,6 +311,34 @@ export default function Admin() {
     } else {
       setStatus({ type: "success", text: "Announcement published." });
       setNotice(EMPTY_NOTICE);
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function addExamNotice(e) {
+    e.preventDefault();
+    setStatus(null);
+    setBusy("exam_notice");
+    const { error } = await createExamAnnouncement(examNotice);
+    setBusy("");
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setStatus({
+        type: "success",
+        text: `${examNotice.exam_type} special announcement published to Dashboard.`
+      });
+      setExamNotice(EMPTY_EXAM_NOTICE);
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function deleteExamNotice(id) {
+    if (!confirm("Delete this CAT / Exam announcement?")) return;
+    const { error } = await removeExamAnnouncement(id);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "CAT / Exam announcement deleted." });
       await loadAll({ preserveSuccess: true });
     }
   }
@@ -808,6 +854,78 @@ export default function Admin() {
             </button>
           </form>
         </section>
+
+        <section className="panel admin-panel-wide">
+          <h2>Post CAT / Exam special announcement</h2>
+          <p className="muted" style={{ marginTop: "-6px", marginBottom: "12px", fontSize: "0.86rem" }}>
+            Appears exclusively in the CATs &amp; Exams block on the student dashboard and sends early arrival reminders before start time.
+          </p>
+          <form onSubmit={addExamNotice}>
+            <div className="two-col">
+              <div>
+                <label>Assessment type</label>
+                <select
+                  value={examNotice.exam_type}
+                  onChange={(e) => setExamNotice({ ...examNotice, exam_type: e.target.value })}
+                >
+                  <option value="CAT">CAT</option>
+                  <option value="EXAM">EXAM</option>
+                </select>
+              </div>
+              <div>
+                <label>Course unit (optional)</label>
+                <input
+                  value={examNotice.unit}
+                  onChange={(e) => setExamNotice({ ...examNotice, unit: e.target.value })}
+                  placeholder="e.g. CDS 2104 · Statistical Learning"
+                />
+              </div>
+            </div>
+            <label>CAT / Exam title</label>
+            <input
+              required
+              value={examNotice.title}
+              onChange={(e) => setExamNotice({ ...examNotice, title: e.target.value })}
+              placeholder="e.g. CAT 1 Written Sit-In / Main Semester Exam"
+            />
+            <div className="two-col">
+              <div>
+                <label>Date</label>
+                <input
+                  type="date"
+                  required
+                  value={examNotice.exam_date}
+                  onChange={(e) => setExamNotice({ ...examNotice, exam_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <label>Start time</label>
+                <input
+                  type="time"
+                  required
+                  value={examNotice.start_time}
+                  onChange={(e) => setExamNotice({ ...examNotice, start_time: e.target.value })}
+                />
+              </div>
+            </div>
+            <label>Venue / Room (optional)</label>
+            <input
+              value={examNotice.venue}
+              onChange={(e) => setExamNotice({ ...examNotice, venue: e.target.value })}
+              placeholder="e.g. Main Hall / Resource Centre Lab 2"
+            />
+            <label>Special instructions (optional)</label>
+            <textarea
+              rows="3"
+              value={examNotice.notes}
+              onChange={(e) => setExamNotice({ ...examNotice, notes: e.target.value })}
+              placeholder="e.g. Carry student ID & scientific calculator. Arrive 20 minutes early."
+            />
+            <button className="button" disabled={busy === "exam_notice"}>
+              {busy === "exam_notice" ? "Publishing…" : `Publish ${examNotice.exam_type} announcement`}
+            </button>
+          </form>
+        </section>
       </div>
 
       <section className="panel table-panel">
@@ -1058,6 +1176,33 @@ export default function Admin() {
                   <small>{new Date(n.created_at).toLocaleString()}</small>
                 </div>
                 <button className="text-button" onClick={() => deleteNotice(n.id)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <h2>Published CATs &amp; Exams announcements ({examNotices.length})</h2>
+        {examNotices.length === 0 ? (
+          <p className="muted">No CAT or Exam announcements published yet.</p>
+        ) : (
+          <div className="manage-list">
+            {examNotices.map((ex) => (
+              <div className="manage-row" key={ex.id}>
+                <div>
+                  <b>
+                    [{ex.exam_type}] {ex.title}
+                  </b>
+                  <small>
+                    {ex.unit ? `${ex.unit} · ` : ""}
+                    {ex.exam_date} at {String(ex.start_time || "").slice(0, 5)}
+                    {ex.venue ? ` · ${ex.venue}` : ""}
+                  </small>
+                </div>
+                <button className="text-button" onClick={() => deleteExamNotice(ex.id)}>
                   Delete
                 </button>
               </div>

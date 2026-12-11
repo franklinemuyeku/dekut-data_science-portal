@@ -3,6 +3,7 @@ import {
   ADMIN_EMAIL,
   WEEKDAYS,
   getAssignmentStatus,
+  getExamStatus,
   getLessonStatus,
   getScheduleBriefing
 } from "./validation.js";
@@ -445,6 +446,7 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
   const materials = context.materials || [];
   const assignments = context.assignments || [];
   const announcements = context.announcements || [];
+  const examAnnouncements = context.examAnnouncements || [];
   const tokens = tokenize(query);
 
   // 2. Check portal how-to & system/developer KB first
@@ -457,7 +459,7 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
   }
 
   // Check strong general/career matches early unless the user is explicitly asking about portal items
-  const explicitPortalNoun = /\b(assignment|assignments|cat|cats|deadline|due|material|materials|note|notes|slide|slides|unit|units|lesson|lessons|class|classes|timetable|schedule|venue|room|lecturer|announcement|announcements|notice|notices)\b/.test(
+  const explicitPortalNoun = /\b(assignment|assignments|cat|cats|exam|exams|sit-in|assessment|deadline|due|material|materials|note|notes|slide|slides|unit|units|lesson|lessons|class|classes|timetable|schedule|venue|room|lecturer|announcement|announcements|notice|notices)\b/.test(
     lower
   );
   if (!explicitPortalNoun) {
@@ -468,6 +470,28 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
         actions: earlyGeneral.entry.actions || []
       };
     }
+  }
+
+  // 2b. CATs & Exams special announcements intent
+  const asksExams = /\b(cat|cats|exam|exams|sit-in|sitting|assessment|assessments)\b/.test(lower);
+  if (asksExams && !/\b(assignment|homework|submission|submit)\b/.test(lower)) {
+    if (examAnnouncements.length === 0) {
+      return {
+        text: "No special CAT or Exam announcements have been posted by the admin yet.",
+        actions: [{ label: "Open Dashboard", to: "/dashboard" }]
+      };
+    }
+    const lines = examAnnouncements.slice(0, 5).map((ex) => {
+      const st = getExamStatus(ex, now);
+      const startStr = String(ex.start_time || "").slice(0, 5);
+      const unitTag = ex.unit ? `${ex.unit} · ` : "";
+      const venueTag = ex.venue ? ` · ${ex.venue}` : "";
+      return `• [${ex.exam_type || "CAT"}] ${ex.title} — ${unitTag}${ex.exam_date} at ${startStr}${venueTag} (${st.label})`;
+    });
+    return {
+      text: `CATs & Exams schedule (${examAnnouncements.length}):\n${lines.join("\n")}`,
+      actions: [{ label: "Open Dashboard", to: "/dashboard" }]
+    };
   }
 
   // 3. Assignments intent
