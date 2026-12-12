@@ -116,7 +116,12 @@ export default function Login() {
                 <button
                   type="button"
                   className="button small"
-                  onClick={promptInstallPortalApp}
+                  onClick={async () => {
+                    const res = await promptInstallPortalApp();
+                    if (res?.outcome === "accepted" && pwaState.notificationSupported) {
+                      await enablePortalNotifications();
+                    }
+                  }}
                 >
                   Install DSA App
                 </button>
@@ -125,7 +130,7 @@ export default function Login() {
                 <button
                   type="button"
                   className="button button-outline small"
-                  onClick={enablePortalNotifications}
+                  onClick={() => enablePortalNotifications()}
                 >
                   Enable Notifications
                 </button>

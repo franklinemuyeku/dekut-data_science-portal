@@ -29,7 +29,11 @@ function getPermissionState() {
 function readAlertsEnabledPref() {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(ALERTS_ENABLED_KEY) === "true";
+    const raw = window.localStorage.getItem(ALERTS_ENABLED_KEY);
+    if (raw === null) {
+      return getPermissionState() === "granted";
+    }
+    return raw === "true";
   } catch {
     return false;
   }
@@ -47,14 +51,17 @@ function writeAlertsEnabledPref(enabled) {
 export function getInstallAndAlertState() {
   const permission = getPermissionState();
   const isInstalled = detectStandalone();
+  const alertsEnabled = permission === "granted" && readAlertsEnabledPref();
+  const webPushConfigured = Boolean(getWebPushPublicKey());
   return {
     canInstall: Boolean(deferredInstallPrompt) && !isInstalled,
     isInstalled,
     isIos: detectIos(),
     notificationSupported: permission !== "unsupported",
     permission,
-    alertsEnabled: permission === "granted" && readAlertsEnabledPref(),
-    webPushConfigured: Boolean(getWebPushPublicKey())
+    alertsEnabled,
+    webPushConfigured,
+    closedAppPushReady: alertsEnabled && webPushConfigured
   };
 }
 

@@ -72,7 +72,9 @@ async function sendToAllSubscribers(supabase, payload) {
   });
 
   let sent = 0;
-  const expiredIds = [];
+  let failed = 0;
+  const expiredIds: string[] = [];
+  const errors: string[] = [];
 
   await Promise.all(
     subs.map(async (sub) => {
@@ -87,9 +89,12 @@ async function sendToAllSubscribers(supabase, payload) {
         );
         sent += 1;
       } catch (err) {
+        failed += 1;
         const statusCode = err?.statusCode;
         if (statusCode === 404 || statusCode === 410) {
           expiredIds.push(sub.id);
+        } else if (errors.length < 3) {
+          errors.push(err?.body || err?.message || `HTTP ${statusCode || "error"}`);
         }
       }
     })
@@ -99,7 +104,7 @@ async function sendToAllSubscribers(supabase, payload) {
     await supabase.from("push_subscriptions").delete().in("id", expiredIds);
   }
 
-  return { sent, removed: expiredIds.length };
+  return { sent, failed, totalSubscribers: subs.length, removed: expiredIds.length, errors };
 }
 
 async function sendScheduledPushOnce(supabase, dedupeKey, payload) {

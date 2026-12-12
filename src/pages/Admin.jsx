@@ -26,10 +26,16 @@ import {
   removeLesson,
   removeMaterialItem,
   removeUnit,
+  runScheduledPushNow,
+  testAdminPushBroadcast,
   updateLesson,
   updateMaterialItem,
   uploadMaterialItem
 } from "../services/portalApi";
+import {
+  getInstallAndAlertState,
+  subscribeInstallAndAlertState
+} from "../services/portalNotifications";
 import { downloadTimetablePdf } from "../utils/timetablePdf";
 import { downloadMaterialsCatalogPdf } from "../utils/materialsPdf";
 import { WEEKDAYS, getLocalDateString } from "../utils/validation";
@@ -92,6 +98,8 @@ export default function Admin() {
   const [dragOver, setDragOver] = useState(false);
   const [status, setStatus] = useState(null);
   const [usageStatus, setUsageStatus] = useState(null);
+  const [pushTestStatus, setPushTestStatus] = useState(null);
+  const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [busy, setBusy] = useState("");
 
   const [lessons, setLessons] = useState([]);
@@ -159,7 +167,45 @@ export default function Admin() {
 
   useEffect(() => {
     loadAll({ preserveSuccess: true });
+    return subscribeInstallAndAlertState(setPwaState);
   }, []);
+
+  async function handleTestPush() {
+    setPushTestStatus(null);
+    setBusy("push_test");
+    const { data, error } = await testAdminPushBroadcast();
+    setBusy("");
+    if (error) {
+      setPushTestStatus({
+        type: "error",
+        text: `Push failed: ${error.message}`
+      });
+    } else {
+      setPushTestStatus({
+        type: "success",
+        text: `Sent to ${data?.sent || 0} device(s)${data?.failed ? `, failed: ${data.failed}` : ""}${data?.errors?.length ? ` (${data.errors.join("; ")})` : ""}.`
+      });
+    }
+    await loadAll({ preserveSuccess: true });
+  }
+
+  async function handleRunScheduledPush() {
+    setPushTestStatus(null);
+    setBusy("push_sched");
+    const { data, error } = await runScheduledPushNow();
+    setBusy("");
+    if (error) {
+      setPushTestStatus({
+        type: "error",
+        text: `Scheduled check failed: ${error.message}`
+      });
+    } else {
+      setPushTestStatus({
+        type: "success",
+        text: `Scheduled check ran (${data?.checkedAtEat || "today"}): dispatched ${data?.dispatched || 0} upcoming reminder notification(s).`
+      });
+    }
+  }
 
   async function saveLesson(e) {
     e.preventDefault();
@@ -522,6 +568,47 @@ export default function Admin() {
       </div>
 
       {status && <p className={status.type}>{status.text}</p>}
+
+      <section className="panel table-panel" style={{ marginTop: "16px" }}>
+        <div className="panel-title">
+          <div>
+            <h2>Closed-app phone push notifications</h2>
+            <small className="muted">
+              VAPID Public Key:{" "}
+              <strong>{pwaState.webPushConfigured ? "Configured ✓" : "Missing VITE_WEB_PUSH_PUBLIC_KEY ✕"}</strong>
+              {" · "}Subscribed devices: <strong>{pushDevices}</strong>
+            </small>
+          </div>
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="button small"
+              disabled={busy === "push_test"}
+              onClick={handleTestPush}
+            >
+              {busy === "push_test" ? "Sending…" : "Send Test Closed-App Push"}
+            </button>
+            <button
+              type="button"
+              className="button button-outline small"
+              disabled={busy === "push_sched"}
+              onClick={handleRunScheduledPush}
+            >
+              {busy === "push_sched" ? "Checking…" : "Run Scheduled Check"}
+            </button>
+          </div>
+        </div>
+        {!pwaState.webPushConfigured && (
+          <p className="error" style={{ marginTop: "8px", marginBottom: 0 }}>
+            Phones only receive notifications while the app is open until <code>VITE_WEB_PUSH_PUBLIC_KEY</code> is added in Cloudflare Pages / <code>.env</code> and <code>send-push</code> is deployed on Supabase.
+          </p>
+        )}
+        {pushTestStatus && (
+          <p className={pushTestStatus.type} style={{ marginTop: "8px", marginBottom: 0 }}>
+            {pushTestStatus.text}
+          </p>
+        )}
+      </section>
 
       <section id="student-reviews" className="panel table-panel" style={{ marginTop: "16px" }}>
         <div className="panel-title">

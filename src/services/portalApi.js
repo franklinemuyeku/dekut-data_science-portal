@@ -578,6 +578,47 @@ export async function getPushSubscriberCount() {
   return { data: Number(data || 0), error: null };
 }
 
+export async function testAdminPushBroadcast() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: null, error: authError };
+  if (!supabase) {
+    return { data: null, error: { message: "Preview Mode is active. Connect Supabase and deploy send-push first." } };
+  }
+  const { data, error } = await supabase.functions.invoke("send-push", {
+    body: {
+      action: "broadcast",
+      email: admin.email,
+      admission_number: admin.admission_number,
+      title: "DSA Portal Push Test",
+      body: "Closed-app phone push notifications are active!",
+      to: "/dashboard",
+      tag: `dsa-push-test-${Date.now()}`,
+      renotify: true
+    }
+  });
+  if (error) return { data: null, error };
+  if (data?.error) return { data: null, error: { message: data.error } };
+  return { data, error: null };
+}
+
+export async function runScheduledPushNow() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: null, error: authError };
+  if (!supabase) {
+    return { data: null, error: { message: "Preview Mode is active." } };
+  }
+  const { data, error } = await supabase.functions.invoke("send-push", {
+    body: {
+      action: "check-scheduled",
+      email: admin.email,
+      admission_number: admin.admission_number
+    }
+  });
+  if (error) return { data: null, error };
+  if (data?.error) return { data: null, error: { message: data.error } };
+  return { data, error: null };
+}
+
 export async function createLesson(lesson) {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { error: authError };
