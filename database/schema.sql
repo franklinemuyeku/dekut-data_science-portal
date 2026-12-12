@@ -1248,3 +1248,93 @@ drop policy if exists "admins can delete materials files" on storage.objects;
 create policy "admins can delete materials files"
 on storage.objects for delete to anon, authenticated
 using (bucket_id = 'materials');
+
+-- Background Web Push subscriptions & deduplication log (for notifications when app is closed).
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  admission_number text default '',
+  first_name text default '',
+  user_agent text default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.push_sent_log (
+  dedupe_key text primary key,
+  sent_at timestamptz not null default now()
+);
+
+alter table public.push_subscriptions enable row level security;
+alter table public.push_sent_log enable row level security;
+
+create or replace function public.save_push_subscription(
+  p_endpoint text,
+  p_p256dh text,
+  p_auth text,
+  p_admission text default '',
+  p_first_name text default '',
+  p_user_agent text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if trim(coalesce(p_endpoint, '')) = '' or trim(coalesce(p_p256dh, '')) = '' or trim(coalesce(p_auth, '')) = '' then
+    raise exception 'Invalid push subscription payload.';
+  end if;
+  insert into public.push_subscriptions (endpoint, p256dh, auth, admission_number, first_name, user_agent, updated_at)
+  values (
+    trim(p_endpoint),
+    trim(p_p256dh),
+    trim(p_auth),
+    upper(trim(coalesce(p_admission, ''))),
+    initcap(trim(coalesce(p_first_name, ''))),
+    left(trim(coalesce(p_user_agent, '')), 240),
+    now()
+  )
+  on conflict (endpoint) do update set
+    p256dh = excluded.p256dh,
+    auth = excluded.auth,
+    admission_number = coalesce(nullif(excluded.admission_number, ''), public.push_subscriptions.admission_number),
+    first_name = coalesce(nullif(excluded.first_name, ''), public.push_subscriptions.first_name),
+    user_agent = coalesce(nullif(excluded.user_agent, ''), public.push_subscriptions.user_agent),
+    updated_at = now();
+end;
+$$;
+
+create or replace function public.remove_push_subscription(p_endpoint text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.push_subscriptions where endpoint = trim(coalesce(p_endpoint, ''));
+end;
+$$;
+
+create or replace function public.admin_get_push_subscriber_count(p_email text, p_admission text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Administrator privileges required.';
+  end if;
+  return (select count(*)::int from public.push_subscriptions);
+end;
+$$;
+
+revoke all on function public.save_push_subscription(text, text, text, text, text, text) from public;
+grant execute on function public.save_push_subscription(text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.remove_push_subscription(text) from public;
+grant execute on function public.remove_push_subscription(text) to anon, authenticated;
+revoke all on function public.admin_get_push_subscriber_count(text, text) from public;
+grant execute on function public.admin_get_push_subscriber_count(text, text) to anon, authenticated;

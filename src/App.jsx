@@ -13,6 +13,7 @@ import {
 import {
   checkPortalRemindersNow,
   enablePortalNotifications,
+  ensureWebPushSubscription,
   getInstallAndAlertState,
   initPortalPwa,
   promptInstallPortalApp,
@@ -88,6 +89,12 @@ export default function App() {
     };
   }, [syncPortalReminders, pwaState.alertsEnabled]);
 
+  useEffect(() => {
+    if (pwaState.alertsEnabled) {
+      ensureWebPushSubscription(profile);
+    }
+  }, [pwaState.alertsEnabled, profile]);
+
   const protectedProps = { session, profile };
   const isAuthenticated = Boolean(session && profile);
   const isMainAdmin =
@@ -100,10 +107,13 @@ export default function App() {
     isAuthenticated &&
     !dismissedBanner &&
     (pwaState.canInstall ||
-      (pwaState.isInstalled && pwaState.notificationSupported && pwaState.permission === "default"));
+      (pwaState.isInstalled &&
+        pwaState.notificationSupported &&
+        pwaState.permission !== "denied" &&
+        !pwaState.alertsEnabled));
 
   async function handleEnableAlertsBanner() {
-    const res = await enablePortalNotifications();
+    const res = await enablePortalNotifications(profile);
     if (res.ok) {
       await syncPortalReminders();
       setDismissedBanner(true);

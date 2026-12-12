@@ -454,12 +454,44 @@ function requireAdminProfile() {
   };
 }
 
+async function sendAdminPushBroadcast(admin, { title, body, to = "/dashboard", tag = "dsa-push", renotify = true }) {
+  if (!supabase || !admin) return;
+  try {
+    await supabase.functions.invoke("send-push", {
+      body: {
+        action: "broadcast",
+        email: admin.email,
+        admission_number: admin.admission_number,
+        title,
+        body,
+        to,
+        tag,
+        renotify
+      }
+    });
+  } catch {
+    // Edge Function is optional until deployed; DB write already succeeded.
+  }
+}
+
+export async function getPushSubscriberCount() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: 0, error: authError };
+  if (!supabase) return { data: 0, error: null };
+  const { data, error } = await supabase.rpc("admin_get_push_subscriber_count", {
+    p_email: admin.email,
+    p_admission: admin.admission_number
+  });
+  if (error) return { data: 0, error: null };
+  return { data: Number(data || 0), error: null };
+}
+
 export async function createLesson(lesson) {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { error: authError };
 
   if (supabase) {
-    return supabase.rpc("admin_create_lesson", {
+    const res = await supabase.rpc("admin_create_lesson", {
       p_email: admin.email,
       p_admission: admin.admission_number,
       p_title: lesson.title.trim(),
@@ -470,6 +502,15 @@ export async function createLesson(lesson) {
       p_venue: (lesson.venue || "").trim(),
       p_description: (lesson.description || "").trim()
     });
+    if (!res.error) {
+      sendAdminPushBroadcast(admin, {
+        title: `Timetable update: New class added`,
+        body: `${lesson.title.trim()} · ${lesson.day_of_week} ${String(lesson.start_time || "").slice(0, 5)} (${lesson.venue?.trim() || "Venue TBA"})`,
+        to: "/timetable",
+        tag: "dsa-lesson-add"
+      });
+    }
+    return res;
   }
   demoState.lessons.push({
     id: `demo-les-${Date.now()}`,
@@ -489,7 +530,7 @@ export async function updateLesson(id, lesson) {
   if (authError) return { error: authError };
 
   if (supabase) {
-    return supabase.rpc("admin_update_lesson", {
+    const res = await supabase.rpc("admin_update_lesson", {
       p_email: admin.email,
       p_admission: admin.admission_number,
       p_id: id,
@@ -501,6 +542,15 @@ export async function updateLesson(id, lesson) {
       p_venue: (lesson.venue || "").trim(),
       p_description: (lesson.description || "").trim()
     });
+    if (!res.error) {
+      sendAdminPushBroadcast(admin, {
+        title: `Timetable updated: ${lesson.title.trim()}`,
+        body: `${lesson.day_of_week} ${String(lesson.start_time || "").slice(0, 5)}–${String(lesson.end_time || "").slice(0, 5)} · ${lesson.venue?.trim() || "Venue TBA"}`,
+        to: "/timetable",
+        tag: `dsa-lesson-${id}`
+      });
+    }
+    return res;
   }
   demoState.lessons = demoState.lessons.map((l) =>
     l.id === id
@@ -625,6 +675,12 @@ export async function uploadMaterialItem(meta, file) {
       await supabase.storage.from("materials").remove([path]);
       return { error };
     }
+    sendAdminPushBroadcast(admin, {
+      title: `New material uploaded: ${meta.title.trim()}`,
+      body: `[${unitName || "General"}] ${file.name} — tap to open Materials`,
+      to: "/materials",
+      tag: "dsa-material-new"
+    });
     return { error: null };
   }
 
@@ -882,6 +938,14 @@ export async function createAssignment(meta, file = null) {
     if (error && path) {
       await supabase.storage.from("materials").remove([path]);
     }
+    if (!error) {
+      sendAdminPushBroadcast(admin, {
+        title: `New assignment posted: ${meta.title.trim()}`,
+        body: `${(meta.unit || "").trim() ? `${meta.unit.trim()} · ` : ""}Due ${meta.due_date}${meta.due_time ? ` at ${meta.due_time}` : ""}`,
+        to: "/assignments",
+        tag: "dsa-assignment-new"
+      });
+    }
     return { error };
   }
 
@@ -932,12 +996,21 @@ export async function createAnnouncement(notice) {
   if (authError) return { error: authError };
 
   if (supabase) {
-    return supabase.rpc("admin_create_announcement", {
+    const res = await supabase.rpc("admin_create_announcement", {
       p_email: admin.email,
       p_admission: admin.admission_number,
       p_title: notice.title.trim(),
       p_body: notice.body.trim()
     });
+    if (!res.error) {
+      sendAdminPushBroadcast(admin, {
+        title: `Notice: ${notice.title.trim()}`,
+        body: notice.body.trim().slice(0, 140),
+        to: "/announcements",
+        tag: "dsa-notice-new"
+      });
+    }
+    return res;
   }
   demoState.announcements.unshift({
     id: `demo-ann-${Date.now()}`,
@@ -982,7 +1055,7 @@ export async function createExamAnnouncement(entry) {
 
   const cleanType = String(entry.exam_type || "CAT").toUpperCase() === "EXAM" ? "EXAM" : "CAT";
   if (supabase) {
-    return supabase.rpc("admin_create_exam_announcement", {
+    const res = await supabase.rpc("admin_create_exam_announcement", {
       p_email: admin.email,
       p_admission: admin.admission_number,
       p_exam_type: cleanType,
@@ -993,6 +1066,15 @@ export async function createExamAnnouncement(entry) {
       p_venue: (entry.venue || "").trim(),
       p_notes: (entry.notes || "").trim()
     });
+    if (!res.error) {
+      sendAdminPushBroadcast(admin, {
+        title: `New ${cleanType} announcement: ${entry.title.trim()}`,
+        body: `${(entry.unit || "").trim() ? `${entry.unit.trim()} · ` : ""}${entry.exam_date} at ${String(entry.start_time || "").slice(0, 5)} · ${entry.venue?.trim() || "Venue TBA"}`,
+        to: "/exams",
+        tag: "dsa-exam-new"
+      });
+    }
+    return res;
   }
 
   demoState.exam_announcements.unshift({

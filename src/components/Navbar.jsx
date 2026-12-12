@@ -28,7 +28,7 @@ export default function Navbar({ profile }) {
     if (pwaState.alertsEnabled) {
       disablePortalNotifications();
     } else {
-      const res = await enablePortalNotifications();
+      const res = await enablePortalNotifications(profile);
       if (!res.ok && res.reason === "denied") {
         window.alert(
           "Notifications are blocked by your browser. Open browser site settings and allow Notifications for this app, then tap Enable Alerts again."

@@ -9,6 +9,7 @@ import {
   createUnit,
   deleteStudentReview,
   deleteUsageLog,
+  getPushSubscriberCount,
   listAnnouncements,
   listApprovedStudents,
   listAssignments,
@@ -101,6 +102,7 @@ export default function Admin() {
   const [examNotices, setExamNotices] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [studentCount, setStudentCount] = useState(0);
+  const [pushDevices, setPushDevices] = useState(0);
   const [usageLogs, setUsageLogs] = useState([]);
 
   async function loadAll({ preserveSuccess = false } = {}) {
@@ -113,7 +115,8 @@ export default function Admin() {
       examNoticesRes,
       reviewsRes,
       studentsRes,
-      usageRes
+      usageRes,
+      pushRes
     ] = await Promise.all([
       listLessons(),
       listUnits(),
@@ -123,7 +126,8 @@ export default function Admin() {
       listExamAnnouncements(),
       listStudentReviews(),
       listApprovedStudents(),
-      listUsageLogs()
+      listUsageLogs(),
+      getPushSubscriberCount()
     ]);
     setLessons(lessonsRes.data || []);
     setUnits(unitsRes.data || []);
@@ -133,6 +137,7 @@ export default function Admin() {
     setExamNotices(examNoticesRes.data || []);
     setReviews(reviewsRes.data || []);
     setStudentCount((studentsRes.data || []).length);
+    setPushDevices(pushRes.data || 0);
     setUsageLogs(usageRes.data || []);
 
     const firstError =
@@ -510,6 +515,10 @@ export default function Admin() {
           <span>Approved Students →</span>
           <strong>{studentCount}</strong>
         </Link>
+        <div className="stat-card">
+          <span>Push Alert Devices</span>
+          <strong>{pushDevices}</strong>
+        </div>
       </div>
 
       {status && <p className={status.type}>{status.text}</p>}

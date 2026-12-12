@@ -68,7 +68,7 @@ export default function Feedback({ profile }) {
             required
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            placeholder="e.g. Change of Tuesday CDS 2302 venue / Portal feedback"
+            placeholder="e.g. Change of Monday SMA 1108 RC13 venue / Portal feedback"
           />
 
           <label>Message</label>

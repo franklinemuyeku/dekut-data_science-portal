@@ -127,14 +127,15 @@ async function fetchRpc(url, anonKey, rpcName) {
   return await res.json();
 }
 
-async function notifyFromSw({ title, body, tag, to = "/dashboard" }) {
+async function notifyFromSw({ title, body, tag, to = "/dashboard", renotify = false }) {
   if (!self.registration || self.Notification?.permission !== "granted") return;
   await self.registration.showNotification(title, {
     body,
     icon: "/pwa-192x192.png",
     badge: "/pwa-192x192.png",
+    vibrate: [200, 100, 200],
     tag,
-    renotify: false,
+    renotify: Boolean(renotify),
     data: { to }
   });
 }
@@ -353,8 +354,42 @@ self.addEventListener("push", (event) => {
       title: payload.title || "DSA Portal Update",
       body: payload.body || "Tap to open the portal.",
       tag: payload.tag || "dsa-push",
-      to: payload.to || "/dashboard"
+      to: payload.to || "/dashboard",
+      renotify: Boolean(payload.renotify)
     })
+  );
+});
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const state = await readSwState();
+      if (!state?.enabled || !state?.supabaseUrl || !state?.supabaseAnonKey) return;
+      const appServerKey = event.oldSubscription?.options?.applicationServerKey;
+      if (!appServerKey || !self.registration?.pushManager) return;
+      const nextSub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey
+      });
+      const json = nextSub.toJSON();
+      if (!json?.endpoint || !json?.keys?.p256dh || !json?.keys?.auth) return;
+      await fetch(`${state.supabaseUrl}/rest/v1/rpc/save_push_subscription`, {
+        method: "POST",
+        headers: {
+          apikey: state.supabaseAnonKey,
+          Authorization: `Bearer ${state.supabaseAnonKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          p_endpoint: json.endpoint,
+          p_p256dh: json.keys.p256dh,
+          p_auth: json.keys.auth,
+          p_admission: "",
+          p_first_name: "",
+          p_user_agent: "service-worker-refresh"
+        })
+      });
+    })().catch(() => {})
   );
 });
 

@@ -53,7 +53,8 @@ export function getInstallAndAlertState() {
     isIos: detectIos(),
     notificationSupported: permission !== "unsupported",
     permission,
-    alertsEnabled: permission === "granted" && readAlertsEnabledPref()
+    alertsEnabled: permission === "granted" && readAlertsEnabledPref(),
+    webPushConfigured: Boolean(getWebPushPublicKey())
   };
 }
 
@@ -126,6 +127,7 @@ export function initPortalPwa(onNavigateRoute) {
     if (getPermissionState() === "granted") {
       writeAlertsEnabledPref(true);
       getSwRegistration().then(registerPeriodicReminderSync);
+      ensureWebPushSubscription();
     }
     emitState();
   });
@@ -182,7 +184,67 @@ export async function showPortalNotification({ title, body, tag, to = "/dashboar
   return false;
 }
 
-export async function enablePortalNotifications() {
+function getWebPushPublicKey() {
+  return typeof import.meta.env !== "undefined"
+    ? import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY?.trim() || ""
+    : "";
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+export async function ensureWebPushSubscription(profile = null) {
+  if (typeof window === "undefined") return { subscribed: false, reason: "no_window" };
+  if (getPermissionState() !== "granted" || !readAlertsEnabledPref()) {
+    return { subscribed: false, reason: "disabled" };
+  }
+  const publicKey = getWebPushPublicKey();
+  if (!publicKey) return { subscribed: false, reason: "missing_vapid_key" };
+
+  const reg = await getSwRegistration();
+  if (!reg?.pushManager) return { subscribed: false, reason: "no_push_manager" };
+
+  try {
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey)
+      });
+    }
+    const json = sub.toJSON();
+    const { supabaseUrl, supabaseAnonKey } = getSupabaseRestConfig();
+    if (supabaseUrl && supabaseAnonKey && json?.endpoint && json?.keys?.p256dh && json?.keys?.auth) {
+      await fetch(`${supabaseUrl}/rest/v1/rpc/save_push_subscription`, {
+        method: "POST",
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          p_endpoint: json.endpoint,
+          p_p256dh: json.keys.p256dh,
+          p_auth: json.keys.auth,
+          p_admission: profile?.admission_number || "",
+          p_first_name: profile?.first_name || "",
+          p_user_agent: navigator.userAgent || ""
+        })
+      });
+    }
+    return { subscribed: true };
+  } catch (err) {
+    return { subscribed: false, reason: err?.message || "subscribe_failed" };
+  }
+}
+
+export async function enablePortalNotifications(profile = null) {
   if (typeof Notification === "undefined") {
     return { ok: false, reason: "unsupported" };
   }
@@ -201,23 +263,49 @@ export async function enablePortalNotifications() {
   writeAlertsEnabledPref(true);
   const reg = await getSwRegistration();
   await registerPeriodicReminderSync(reg);
+  const pushResult = await ensureWebPushSubscription(profile);
   emitState();
 
   await showPortalNotification({
     title: "DSA Portal Notifications Active",
-    body: "You'll receive alerts for classes, assignment dues, timetable changes, notices, and downloaded materials.",
+    body: pushResult.subscribed
+      ? "Background phone alerts enabled — you'll get notifications even when the app is closed."
+      : "You'll receive alerts for classes, CATs & exams, assignment dues, notices, and downloaded materials.",
     tag: "dsa-alerts-enabled",
     to: "/dashboard",
     renotify: true
   });
 
-  return { ok: true, reason: "granted" };
+  return { ok: true, reason: "granted", webPushSubscribed: pushResult.subscribed };
 }
 
-export function disablePortalNotifications() {
+export async function disablePortalNotifications() {
   writeAlertsEnabledPref(false);
   emitState();
   syncReminderStateToSw();
+
+  try {
+    const reg = await getSwRegistration();
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) {
+      const endpoint = sub.endpoint;
+      await sub.unsubscribe();
+      const { supabaseUrl, supabaseAnonKey } = getSupabaseRestConfig();
+      if (supabaseUrl && supabaseAnonKey && endpoint) {
+        await fetch(`${supabaseUrl}/rest/v1/rpc/remove_push_subscription`, {
+          method: "POST",
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ p_endpoint: endpoint })
+        });
+      }
+    }
+  } catch {
+    // Ignore unsubscribe network failures.
+  }
 }
 
 function readJsonStorage(key, fallback) {
@@ -533,6 +621,83 @@ export async function checkPortalRemindersNow(
   writeJsonStorage(BASELINE_KEY, nextBaseline);
   writeJsonStorage(SENT_KEY, sent);
   syncReminderStateToSw(nextBaseline, sent);
+  await scheduleOsTimestampTriggers({ lessons, assignments, examAnnouncements }, now);
+}
+
+async function scheduleOsTimestampTriggers(
+  { lessons = [], assignments = [], examAnnouncements = [] },
+  now = new Date()
+) {
+  if (typeof window === "undefined" || typeof Notification === "undefined") return;
+  if (!("TimestampTrigger" in window) || !("showTrigger" in Notification.prototype)) return;
+  if (getPermissionState() !== "granted" || !readAlertsEnabledPref()) return;
+
+  const reg = await getSwRegistration();
+  if (!reg || typeof reg.showNotification !== "function") return;
+  const TriggerCtor = window.TimestampTrigger;
+  const nowMs = now.getTime();
+  const maxMs = nowMs + 24 * 60 * 60 * 1000;
+  const todayStr = getLocalDateString(now);
+  const todayName = getTodayWeekdayName(now);
+
+  async function trySchedule(timestampMs, title, body, tag, to) {
+    if (timestampMs <= nowMs + 30000 || timestampMs > maxMs) return;
+    try {
+      await reg.showNotification(title, {
+        body,
+        icon: "/pwa-192x192.png",
+        badge: "/pwa-192x192.png",
+        tag,
+        data: { to },
+        showTrigger: new TriggerCtor(timestampMs)
+      });
+    } catch {
+      // Ignore if notification trigger API is restricted on this platform.
+    }
+  }
+
+  for (const lesson of lessons) {
+    if (lesson.day_of_week !== todayName || !lesson.start_time) continue;
+    const startStr = String(lesson.start_time).slice(0, 5);
+    const start = new Date(`${todayStr}T${startStr}:00`);
+    if (Number.isNaN(start.getTime())) continue;
+    await trySchedule(
+      start.getTime() - 15 * 60000,
+      `Lesson in 15 min: ${lesson.title}`,
+      `${startStr}–${String(lesson.end_time || "").slice(0, 5)} · ${lesson.venue || "Check timetable"}`,
+      `trig-lesson-${todayStr}-${lesson.id}`,
+      "/timetable"
+    );
+  }
+
+  for (const ex of examAnnouncements) {
+    if (!ex.exam_date || !ex.start_time) continue;
+    const startStr = String(ex.start_time).slice(0, 5);
+    const start = new Date(`${ex.exam_date}T${startStr}:00`);
+    if (Number.isNaN(start.getTime())) continue;
+    const exType = String(ex.exam_type || "CAT").toUpperCase() === "EXAM" ? "EXAM" : "CAT";
+    await trySchedule(
+      start.getTime() - 45 * 60000,
+      `${exType} starting in 45 min: ${ex.title}`,
+      `Starts at ${startStr} · ${ex.venue || "Check CATs & Exams"} — arrive early!`,
+      `trig-exam-45m-${ex.exam_date}-${ex.id}`,
+      "/exams"
+    );
+  }
+
+  for (const a of assignments) {
+    if (!a.due_date) continue;
+    const timePart = a.due_time ? String(a.due_time).slice(0, 5) : "23:59";
+    const due = new Date(`${a.due_date}T${timePart}:00`);
+    if (Number.isNaN(due.getTime())) continue;
+    await trySchedule(
+      due.getTime() - 120 * 60000,
+      `Assignment due in 2h: ${a.title}`,
+      `${a.unit ? `${a.unit} · ` : ""}Due at ${timePart}`,
+      `trig-asg-2h-${a.due_date}-${a.id}`,
+      "/assignments"
+    );
+  }
 }
 
 export async function notifyMaterialDownloaded(item) {
