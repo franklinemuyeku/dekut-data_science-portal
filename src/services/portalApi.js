@@ -578,6 +578,27 @@ export async function getPushSubscriberCount() {
   return { data: Number(data || 0), error: null };
 }
 
+async function extractEdgeFunctionError(error) {
+  if (!error) return null;
+  try {
+    const ctx = error.context;
+    if (ctx && typeof ctx.text === "function") {
+      const text = await ctx.text();
+      if (text) {
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.error) return { message: parsed.error };
+        } catch {
+          return { message: text };
+        }
+      }
+    }
+  } catch {
+    // Fallback to default message below.
+  }
+  return error;
+}
+
 export async function testAdminPushBroadcast() {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { data: null, error: authError };
@@ -596,7 +617,7 @@ export async function testAdminPushBroadcast() {
       renotify: true
     }
   });
-  if (error) return { data: null, error };
+  if (error) return { data: null, error: await extractEdgeFunctionError(error) };
   if (data?.error) return { data: null, error: { message: data.error } };
   return { data, error: null };
 }
@@ -614,7 +635,7 @@ export async function runScheduledPushNow() {
       admission_number: admin.admission_number
     }
   });
-  if (error) return { data: null, error };
+  if (error) return { data: null, error: await extractEdgeFunctionError(error) };
   if (data?.error) return { data: null, error: { message: data.error } };
   return { data, error: null };
 }

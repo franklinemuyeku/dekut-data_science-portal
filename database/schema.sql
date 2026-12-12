@@ -1332,9 +1332,45 @@ begin
 end;
 $$;
 
+create or replace function public.admin_list_push_subscriptions(p_email text, p_admission text)
+returns setof public.push_subscriptions
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Administrator privileges required.';
+  end if;
+  return query select * from public.push_subscriptions order by updated_at desc;
+end;
+$$;
+
+create or replace function public.admin_delete_push_subscriptions(p_email text, p_admission text, p_ids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Administrator privileges required.';
+  end if;
+  delete from public.push_subscriptions where id = any(p_ids);
+end;
+$$;
+
+grant usage on schema public to service_role;
+grant all on table public.push_subscriptions, public.push_sent_log to service_role;
+grant select on table public.lessons, public.exam_announcements, public.assignments to service_role;
+
 revoke all on function public.save_push_subscription(text, text, text, text, text, text) from public;
 grant execute on function public.save_push_subscription(text, text, text, text, text, text) to anon, authenticated;
 revoke all on function public.remove_push_subscription(text) from public;
 grant execute on function public.remove_push_subscription(text) to anon, authenticated;
 revoke all on function public.admin_get_push_subscriber_count(text, text) from public;
 grant execute on function public.admin_get_push_subscriber_count(text, text) to anon, authenticated;
+revoke all on function public.admin_list_push_subscriptions(text, text) from public;
+grant execute on function public.admin_list_push_subscriptions(text, text) to anon, authenticated, service_role;
+revoke all on function public.admin_delete_push_subscriptions(text, text, uuid[]) from public;
+grant execute on function public.admin_delete_push_subscriptions(text, text, uuid[]) to anon, authenticated, service_role;

@@ -56,12 +56,35 @@ function diffDaysYmd(targetYmd, todayYmd) {
   return Math.round((t1 - t2) / 86400000);
 }
 
-async function sendToAllSubscribers(supabase, payload) {
+async function loadSubscribers(supabase) {
   const { data: subs, error } = await supabase
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth");
-  if (error) throw error;
-  if (!subs || subs.length === 0) return { sent: 0, removed: 0 };
+  if (!error) return subs || [];
+
+  const rpcRes = await supabase.rpc("admin_list_push_subscriptions", {
+    p_email: ADMIN_EMAIL,
+    p_admission: ADMIN_ADMISSION
+  });
+  if (rpcRes.error) throw error;
+  return rpcRes.data || [];
+}
+
+async function deleteExpiredSubscribers(supabase, expiredIds) {
+  if (!expiredIds.length) return;
+  const { error } = await supabase.from("push_subscriptions").delete().in("id", expiredIds);
+  if (error) {
+    await supabase.rpc("admin_delete_push_subscriptions", {
+      p_email: ADMIN_EMAIL,
+      p_admission: ADMIN_ADMISSION,
+      p_ids: expiredIds
+    });
+  }
+}
+
+async function sendToAllSubscribers(supabase, payload) {
+  const subs = await loadSubscribers(supabase);
+  if (subs.length === 0) return { sent: 0, failed: 0, totalSubscribers: 0, removed: 0, errors: [] };
 
   const bodyStr = JSON.stringify({
     title: payload.title,
@@ -73,8 +96,8 @@ async function sendToAllSubscribers(supabase, payload) {
 
   let sent = 0;
   let failed = 0;
-  const expiredIds: string[] = [];
-  const errors: string[] = [];
+  const expiredIds = [];
+  const errors = [];
 
   await Promise.all(
     subs.map(async (sub) => {
@@ -100,9 +123,7 @@ async function sendToAllSubscribers(supabase, payload) {
     })
   );
 
-  if (expiredIds.length > 0) {
-    await supabase.from("push_subscriptions").delete().in("id", expiredIds);
-  }
+  await deleteExpiredSubscribers(supabase, expiredIds);
 
   return { sent, failed, totalSubscribers: subs.length, removed: expiredIds.length, errors };
 }
