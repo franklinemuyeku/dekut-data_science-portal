@@ -68,7 +68,9 @@ export default function Login() {
         <p className="eyebrow">DATA SCIENCE AND ANALYTICS PORTAL</p>
         <h1>Student & Admin Sign in</h1>
         <p className="muted">
-          Enter your first name and Data Science admission number (any year) to enter the portal.
+          {pwaState.isInstalled
+            ? "Installed App Mode — enter your first name and admission number once and the app will remember you on future opens."
+            : "Enter your first name and Data Science admission number (any year) to enter the portal."}
         </p>
 
         <form onSubmit={submit}>

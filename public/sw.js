@@ -1,4 +1,4 @@
-const APP_CACHE = "dsa-portal-shell-v1";
+const APP_CACHE = "dsa-portal-shell-v2";
 const STATE_CACHE = "dsa-portal-reminder-state-v1";
 const STATE_KEY = "/__dsa_sw_state__.json";
 
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   "/",
   "/manifest.webmanifest",
   "/favicon.svg",
+  "/pwa-badge-96x96.png",
   "/pwa-192x192.png",
   "/pwa-512x512.png"
 ];
@@ -132,7 +133,7 @@ async function notifyFromSw({ title, body, tag, to = "/dashboard", renotify = fa
   await self.registration.showNotification(title, {
     body,
     icon: "/pwa-192x192.png",
-    badge: "/pwa-192x192.png",
+    badge: "/pwa-badge-96x96.png",
     vibrate: [200, 100, 200],
     tag,
     renotify: Boolean(renotify),

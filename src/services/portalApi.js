@@ -16,6 +16,8 @@ import {
 
 export const isLiveSupabase = Boolean(supabase);
 const PORTAL_SESSION_KEY = "dkut_ds_portal_session";
+const PORTAL_APP_SESSION_KEY = "dkut_ds_portal_app_session";
+const PORTAL_APP_OPEN_LOGGED_KEY = "dkut_ds_portal_app_open_logged";
 
 function offsetDate(days) {
   const d = new Date();
@@ -220,6 +222,20 @@ const initialDemoState = () => ({
 let demoState = initialDemoState();
 const portalListeners = new Set();
 
+export function isInstalledApp() {
+  if (typeof window === "undefined") return false;
+  try {
+    return Boolean(
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+        window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+        window.matchMedia?.("(display-mode: minimal-ui)")?.matches ||
+        window.navigator?.standalone === true
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isPageReload() {
   if (typeof window === "undefined") return false;
   try {
@@ -233,48 +249,66 @@ function isPageReload() {
   }
 }
 
+function parseStoredSession(raw) {
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  const cleanAdmission = normalizeAdmissionNumber(parsed?.profile?.admission_number);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return null;
+  }
+  const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
+  const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(parsed?.profile?.email);
+  const cleanFirstName = normalizeFirstName(parsed?.profile?.first_name);
+  return {
+    user: { id: cleanAdmission, email: cleanEmail },
+    profile: {
+      id: cleanAdmission,
+      email: cleanEmail,
+      first_name: cleanFirstName,
+      admission_number: cleanAdmission,
+      role
+    }
+  };
+}
+
 function loadStoredSession() {
   if (typeof window === "undefined") return null;
   try {
-    // Clear any legacy persistent localStorage session so returning users must log in again.
     window.localStorage?.removeItem(PORTAL_SESSION_KEY);
+    if (isInstalledApp()) {
+      const appRaw =
+        window.localStorage?.getItem(PORTAL_APP_SESSION_KEY) ||
+        window.sessionStorage?.getItem(PORTAL_SESSION_KEY);
+      return parseStoredSession(appRaw);
+    }
+
+    // Web browser users only keep session across an active page reload, never across exits.
     if (!isPageReload()) {
       window.sessionStorage?.removeItem(PORTAL_SESSION_KEY);
       return null;
     }
-    const raw = window.sessionStorage?.getItem(PORTAL_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const cleanAdmission = normalizeAdmissionNumber(parsed?.profile?.admission_number);
-    if (!isValidDataScienceAdmission(cleanAdmission)) {
-      return null;
-    }
-    const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
-    const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(parsed?.profile?.email);
-    const cleanFirstName = normalizeFirstName(parsed?.profile?.first_name);
-    return {
-      user: { id: cleanAdmission, email: cleanEmail },
-      profile: {
-        id: cleanAdmission,
-        email: cleanEmail,
-        first_name: cleanFirstName,
-        admission_number: cleanAdmission,
-        role
-      }
-    };
+    return parseStoredSession(window.sessionStorage?.getItem(PORTAL_SESSION_KEY));
   } catch {
     return null;
   }
 }
 
-function saveStoredSession(session) {
+function saveStoredSession(session, { explicitSignOut = false } = {}) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage?.removeItem(PORTAL_SESSION_KEY);
     if (session) {
-      window.sessionStorage?.setItem(PORTAL_SESSION_KEY, JSON.stringify(session));
+      const serialized = JSON.stringify(session);
+      window.sessionStorage?.setItem(PORTAL_SESSION_KEY, serialized);
+      if (isInstalledApp()) {
+        window.localStorage?.setItem(PORTAL_APP_SESSION_KEY, serialized);
+      }
     } else {
       window.sessionStorage?.removeItem(PORTAL_SESSION_KEY);
+      window.sessionStorage?.removeItem(PORTAL_APP_OPEN_LOGGED_KEY);
+      if (explicitSignOut || isInstalledApp()) {
+        window.localStorage?.removeItem(PORTAL_APP_SESSION_KEY);
+      }
     }
   } catch {
     // Ignore storage quota / privacy mode errors.
@@ -283,19 +317,75 @@ function saveStoredSession(session) {
 
 let activePortalSession = loadStoredSession();
 
-function notifyPortal(nextSession) {
+function notifyPortal(nextSession, options = {}) {
   activePortalSession = nextSession;
   demoState.session = nextSession;
-  saveStoredSession(nextSession);
+  saveStoredSession(nextSession, options);
   portalListeners.forEach((fn) => fn(nextSession));
 }
 
 if (typeof window !== "undefined") {
   window.addEventListener("pageshow", (event) => {
-    if (event?.persisted && activePortalSession) {
+    if (event?.persisted && activePortalSession && !isInstalledApp()) {
       notifyPortal(null);
     }
   });
+}
+
+function markAppOpenLoggedForWindow() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage?.setItem(PORTAL_APP_OPEN_LOGGED_KEY, "1");
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export async function recordInstalledAppOpenUsage(session = activePortalSession) {
+  if (typeof window === "undefined" || !isInstalledApp()) return false;
+  const profile = session?.profile;
+  const cleanAdmission = normalizeAdmissionNumber(profile?.admission_number);
+  if (!isValidDataScienceAdmission(cleanAdmission)) return false;
+
+  try {
+    if (window.sessionStorage?.getItem(PORTAL_APP_OPEN_LOGGED_KEY) === "1") {
+      return false;
+    }
+  } catch {
+    // Continue if sessionStorage check fails.
+  }
+
+  markAppOpenLoggedForWindow();
+
+  const role = isAdminAdmission(cleanAdmission) ? "admin" : profile?.role || "student";
+  const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(profile?.email);
+  const cleanFirstName = normalizeFirstName(profile?.first_name);
+
+  if (supabase) {
+    try {
+      const { error } = await supabase.from("usage_logs").insert({
+        email: cleanEmail,
+        first_name: cleanFirstName,
+        admission_number: cleanAdmission,
+        role,
+        event_type: "app_open",
+        details: "Opened installed app"
+      });
+      if (error) {
+        await supabase.rpc("check_login_and_record_usage", {
+          p_email: cleanEmail,
+          p_admission: cleanAdmission,
+          p_first_name: cleanFirstName
+        });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  pushDemoUsage(cleanEmail, cleanAdmission, role, "app_open", "Opened installed app", cleanFirstName);
+  return true;
 }
 
 export function subscribePortalAuth(cb) {
@@ -346,6 +436,7 @@ export function demoQuickLogin(role = "student") {
     "Signed in (preview)",
     demoFirstName
   );
+  markAppOpenLoggedForWindow();
   notifyPortal(nextSession);
   return { role: resolvedRole, error: null };
 }
@@ -404,12 +495,13 @@ export async function signInWithAdmission(admission, firstName = "") {
     pushDemoUsage(cleanEmail, cleanAdmission, role, "login", "Portal login", cleanFirstName);
   }
 
+  markAppOpenLoggedForWindow();
   notifyPortal(nextSession);
   return { error: null, role };
 }
 
 export async function signOutPortal() {
-  notifyPortal(null);
+  notifyPortal(null, { explicitSignOut: true });
   return { error: null };
 }
 

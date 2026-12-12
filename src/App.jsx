@@ -8,6 +8,7 @@ import {
   listExamAnnouncements,
   listLessons,
   listMaterials,
+  recordInstalledAppOpenUsage,
   subscribePortalAuth
 } from "./services/portalApi";
 import {
@@ -88,6 +89,12 @@ export default function App() {
       window.removeEventListener("focus", syncPortalReminders);
     };
   }, [syncPortalReminders, pwaState.alertsEnabled]);
+
+  useEffect(() => {
+    if (session?.profile) {
+      recordInstalledAppOpenUsage(session);
+    }
+  }, [session]);
 
   useEffect(() => {
     if (pwaState.alertsEnabled) {
