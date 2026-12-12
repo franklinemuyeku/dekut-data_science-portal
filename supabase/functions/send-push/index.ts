@@ -114,10 +114,15 @@ async function sendToAllSubscribers(supabase, payload) {
       } catch (err) {
         failed += 1;
         const statusCode = err?.statusCode;
-        if (statusCode === 404 || statusCode === 410) {
+        const msg = String(err?.body || err?.message || "");
+        const isVapidMismatch =
+          statusCode === 401 ||
+          statusCode === 403 ||
+          /vapid|correspond/i.test(msg);
+        if (statusCode === 404 || statusCode === 410 || isVapidMismatch) {
           expiredIds.push(sub.id);
         } else if (errors.length < 3) {
-          errors.push(err?.body || err?.message || `HTTP ${statusCode || "error"}`);
+          errors.push(msg || `HTTP ${statusCode || "error"}`);
         }
       }
     })

@@ -218,11 +218,22 @@ export async function ensureWebPushSubscription(profile = null) {
   if (!reg?.pushManager) return { subscribed: false, reason: "no_push_manager" };
 
   try {
+    const expectedKey = urlBase64ToUint8Array(publicKey);
     let sub = await reg.pushManager.getSubscription();
+    if (sub?.options?.applicationServerKey) {
+      const existingKey = new Uint8Array(sub.options.applicationServerKey);
+      const keysMatch =
+        existingKey.length === expectedKey.length &&
+        existingKey.every((b, idx) => b === expectedKey[idx]);
+      if (!keysMatch) {
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
+    }
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey)
+        applicationServerKey: expectedKey
       });
     }
     const json = sub.toJSON();
