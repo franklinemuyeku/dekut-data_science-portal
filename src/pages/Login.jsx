@@ -9,6 +9,7 @@ import {
   enablePortalNotifications,
   getInstallAndAlertState,
   promptInstallPortalApp,
+  requestNotificationOnUserGesture,
   subscribeInstallAndAlertState
 } from "../services/portalNotifications";
 import {
@@ -44,8 +45,12 @@ export default function Login() {
     const admissionError = validateAdmissionNumber(admission);
     if (admissionError) return setStatus({ type: "error", text: admissionError });
 
+    // Trigger notification permission inside the synchronous Sign In tap so all users get subscribed.
+    const permPromise = requestNotificationOnUserGesture();
+
     setBusy(true);
     const result = await signInWithAdmission(admission, firstName);
+    await permPromise;
     setBusy(false);
 
     if (result.error) {

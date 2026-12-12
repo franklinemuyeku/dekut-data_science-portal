@@ -134,11 +134,19 @@ async function sendToAllSubscribers(supabase, payload) {
 }
 
 async function sendScheduledPushOnce(supabase, dedupeKey, payload) {
+  const { data: claimed, error: rpcError } = await supabase.rpc("push_try_claim_scheduled", {
+    p_key: dedupeKey
+  });
+  if (!rpcError) {
+    if (!claimed) return false;
+    await sendToAllSubscribers(supabase, payload);
+    return true;
+  }
+
   const { error } = await supabase
     .from("push_sent_log")
     .insert({ dedupe_key: dedupeKey });
   if (error) {
-    // Already sent earlier (primary key conflict).
     return false;
   }
   await sendToAllSubscribers(supabase, payload);
@@ -189,9 +197,9 @@ Deno.serve(async (req) => {
 
     const eat = getEatNow();
     const [lessonsRes, examsRes, assignmentsRes] = await Promise.all([
-      supabase.from("lessons").select("*"),
-      supabase.from("exam_announcements").select("*"),
-      supabase.from("assignments").select("*")
+      supabase.rpc("portal_list_lessons"),
+      supabase.rpc("portal_list_exam_announcements"),
+      supabase.rpc("portal_list_assignments")
     ]);
 
     let dispatched = 0;

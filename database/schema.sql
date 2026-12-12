@@ -1360,6 +1360,21 @@ begin
 end;
 $$;
 
+create or replace function public.push_try_claim_scheduled(p_key text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.push_sent_log where sent_at < now() - interval '7 days';
+  insert into public.push_sent_log (dedupe_key)
+  values (p_key)
+  on conflict (dedupe_key) do nothing;
+  return found;
+end;
+$$;
+
 grant usage on schema public to service_role;
 grant all on table public.push_subscriptions, public.push_sent_log to service_role;
 grant select on table public.lessons, public.exam_announcements, public.assignments to service_role;
@@ -1374,3 +1389,5 @@ revoke all on function public.admin_list_push_subscriptions(text, text) from pub
 grant execute on function public.admin_list_push_subscriptions(text, text) to anon, authenticated, service_role;
 revoke all on function public.admin_delete_push_subscriptions(text, text, uuid[]) from public;
 grant execute on function public.admin_delete_push_subscriptions(text, text, uuid[]) to anon, authenticated, service_role;
+revoke all on function public.push_try_claim_scheduled(text) from public;
+grant execute on function public.push_try_claim_scheduled(text) to service_role, anon, authenticated;

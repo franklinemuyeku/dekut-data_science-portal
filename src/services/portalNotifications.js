@@ -262,6 +262,45 @@ export async function ensureWebPushSubscription(profile = null) {
   }
 }
 
+export function requestNotificationOnUserGesture() {
+  if (typeof window === "undefined" || typeof Notification === "undefined") {
+    return Promise.resolve("unsupported");
+  }
+  try {
+    if (window.localStorage?.getItem(ALERTS_ENABLED_KEY) === "false") {
+      return Promise.resolve("paused");
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+
+  if (Notification.permission === "granted") {
+    writeAlertsEnabledPref(true);
+    emitState();
+    return Promise.resolve("granted");
+  }
+  if (Notification.permission !== "default") {
+    return Promise.resolve(Notification.permission);
+  }
+
+  try {
+    return Promise.resolve(Notification.requestPermission()).then(async (perm) => {
+      if (perm === "granted") {
+        writeAlertsEnabledPref(true);
+        const reg = await getSwRegistration();
+        await registerPeriodicReminderSync(reg);
+        await ensureWebPushSubscription();
+      } else {
+        writeAlertsEnabledPref(false);
+      }
+      emitState();
+      return perm;
+    });
+  } catch {
+    return Promise.resolve("default");
+  }
+}
+
 export async function enablePortalNotifications(profile = null) {
   if (typeof Notification === "undefined") {
     return { ok: false, reason: "unsupported" };

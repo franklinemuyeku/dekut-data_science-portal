@@ -114,8 +114,7 @@ export default function App() {
     isAuthenticated &&
     !dismissedBanner &&
     (pwaState.canInstall ||
-      (pwaState.isInstalled &&
-        pwaState.notificationSupported &&
+      (pwaState.notificationSupported &&
         pwaState.permission !== "denied" &&
         !pwaState.alertsEnabled));
 
