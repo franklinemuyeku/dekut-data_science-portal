@@ -165,7 +165,7 @@ export async function showPortalNotification({ title, body, tag, to = "/dashboar
   const options = {
     body,
     icon: "/pwa-192x192.png",
-    badge: "/pwa-192x192.png",
+    badge: "/pwa-badge-96x96.png",
     tag,
     renotify,
     data: { to }
@@ -703,7 +703,7 @@ async function scheduleOsTimestampTriggers(
       await reg.showNotification(title, {
         body,
         icon: "/pwa-192x192.png",
-        badge: "/pwa-192x192.png",
+        badge: "/pwa-badge-96x96.png",
         tag,
         data: { to },
         showTrigger: new TriggerCtor(timestampMs)
