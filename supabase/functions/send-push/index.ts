@@ -189,6 +189,44 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: true, ...res });
     }
 
+    if (action === "timeline-notify") {
+      const cleanAdm = String(body.admission_number ?? "").trim().toUpperCase();
+      if (!/^C041-01-[0-9]{4}\/[0-9]{4}$/.test(cleanAdm)) {
+        return jsonResponse({ error: "Valid student admission number required." }, 403);
+      }
+      const { data: recentPosts, error: postsErr } = await supabase.rpc("portal_list_timeline_posts");
+      if (postsErr) {
+        return jsonResponse({ error: postsErr.message }, 500);
+      }
+      const cutoffMs = Date.now() - 5 * 60 * 1000;
+      const latestMatch = (recentPosts || []).find(
+        (p) =>
+          String(p.author_admission || "").toUpperCase() === cleanAdm &&
+          new Date(p.created_at).getTime() >= cutoffMs
+      );
+      if (!latestMatch) {
+        return jsonResponse({ ok: true, dispatched: 0, reason: "no_recent_post" });
+      }
+
+      const authorLabel = latestMatch.author_name
+        ? `${latestMatch.author_name} (${cleanAdm})`
+        : cleanAdm;
+      const previewBody =
+        String(latestMatch.body || "").trim().slice(0, 130) ||
+        (latestMatch.media_name
+          ? `Shared media: ${latestMatch.media_name}`
+          : latestMatch.link_url || "Shared an update on Class Timeline");
+
+      const sent = await sendScheduledPushOnce(supabase, `push-tl-${latestMatch.id}`, {
+        title: `New Timeline post by ${authorLabel}`,
+        body: previewBody,
+        tag: `tl-post-${latestMatch.id}`,
+        to: "/timeline",
+        renotify: true
+      });
+      return jsonResponse({ ok: true, dispatched: sent ? 1 : 0, postId: latestMatch.id });
+    }
+
     // Scheduled check (called every 5-10 minutes via Supabase pg_cron or Cron trigger)
     const cronSecret = Deno.env.get("CRON_SECRET");
     if (cronSecret && req.headers.get("x-cron-secret") !== cronSecret && !isDesignatedAdmin(body.email, body.admission_number)) {

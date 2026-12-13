@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import DocumentPreviewModal from "../components/DocumentPreviewModal";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { downloadAssignmentFile, listAssignments } from "../services/portalApi";
 import { getAssignmentStatus, isImageFileName } from "../utils/validation";
 
@@ -9,13 +10,15 @@ export default function Assignments({ profile }) {
   const [errorMsg, setErrorMsg] = useState("");
   const [previewItem, setPreviewItem] = useState(null);
 
-  useEffect(() => {
+  const loadAssignments = useCallback(() => {
     listAssignments().then(({ data, error }) => {
       setItems(data || []);
       if (error) setErrorMsg(error.message);
       setLoading(false);
     });
   }, []);
+
+  usePortalRefresh(loadAssignments);
 
   async function handleDownload(item) {
     setErrorMsg("");

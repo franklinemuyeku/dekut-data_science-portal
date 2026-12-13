@@ -1,18 +1,21 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { listAnnouncements } from "../services/portalApi";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 
 export default function Announcements() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
-  useEffect(() => {
+  const loadNotices = useCallback(() => {
     listAnnouncements().then(({ data, error }) => {
       setItems(data || []);
       if (error) setErrorMsg(error.message);
       setLoading(false);
     });
   }, []);
+
+  usePortalRefresh(loadNotices);
 
   return (
     <main className="page">

@@ -1,4 +1,4 @@
-const APP_CACHE = "dsa-portal-shell-v4";
+const APP_CACHE = "dsa-portal-shell-v5";
 const STATE_CACHE = "dsa-portal-reminder-state-v1";
 const STATE_KEY = "/__dsa_sw_state__.json";
 
@@ -146,13 +146,15 @@ async function runBackgroundReminderSync() {
   if (!state || !state.enabled || !state.supabaseUrl || !state.supabaseAnonKey) return;
   if (self.Notification?.permission !== "granted") return;
 
-  const [lessons, assignments, materials, announcements, examAnnouncements] = await Promise.all([
-    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_lessons"),
-    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_assignments"),
-    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_materials"),
-    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_announcements"),
-    fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_exam_announcements")
-  ]);
+  const [lessons, assignments, materials, announcements, examAnnouncements, timelinePosts] =
+    await Promise.all([
+      fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_lessons"),
+      fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_assignments"),
+      fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_materials"),
+      fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_announcements"),
+      fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_exam_announcements"),
+      fetchRpc(state.supabaseUrl, state.supabaseAnonKey, "portal_list_timeline_posts")
+    ]);
 
   const now = new Date();
   const todayStr = getLocalDateString(now);
@@ -332,6 +334,28 @@ async function runBackgroundReminderSync() {
     state.examAnnouncementIds = examAnnouncements.map((ex) => ex.id);
   }
 
+  if (Array.isArray(timelinePosts)) {
+    if (Array.isArray(state.timelinePostIds)) {
+      for (const post of timelinePosts) {
+        if (!state.timelinePostIds.includes(post.id)) {
+          const author = post.author_name || post.author_admission || "Member";
+          const preview =
+            String(post.body || "").trim().slice(0, 120) ||
+            (post.media_name
+              ? `Shared media: ${post.media_name}`
+              : post.link_url || "Shared an update on Class Timeline");
+          await sendOnce(`new-tl-${post.id}`, {
+            title: `New Timeline post by ${author}`,
+            body: preview,
+            tag: `tl-post-${post.id}`,
+            to: "/timeline"
+          });
+        }
+      }
+    }
+    state.timelinePostIds = timelinePosts.map((p) => p.id);
+  }
+
   state.sent = sent;
   await writeSwState(state);
 }
@@ -398,6 +422,16 @@ self.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.type === "SKIP_WAITING") {
     self.skipWaiting();
+    return;
+  }
+  if (data.type === "CLEAR_SHELL_CACHE") {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(keys.filter((k) => k.startsWith("dsa-portal-shell-")).map((k) => caches.delete(k)))
+        )
+    );
     return;
   }
   if (data.type === "SYNC_PORTAL_REMINDER_STATE" && data.state) {

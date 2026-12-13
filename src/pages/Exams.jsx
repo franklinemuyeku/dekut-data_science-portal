@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { listExamAnnouncements } from "../services/portalApi";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { getExamStatus } from "../utils/validation";
 
 export default function Exams() {
@@ -9,13 +10,15 @@ export default function Exams() {
   const [errorMsg, setErrorMsg] = useState("");
   const [now, setNow] = useState(() => new Date());
 
-  useEffect(() => {
+  const loadExams = useCallback(() => {
     listExamAnnouncements().then(({ data, error }) => {
       setItems(data || []);
       if (error) setErrorMsg(error.message);
       setLoading(false);
     });
   }, []);
+
+  usePortalRefresh(loadExams);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);

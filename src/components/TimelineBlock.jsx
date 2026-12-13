@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import DocumentPreviewModal from "./DocumentPreviewModal";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 import {
   createTimelinePost,
   downloadMaterialItem,
@@ -62,9 +63,7 @@ export default function TimelineBlock({
     setLoading(false);
   }, [limit]);
 
-  useEffect(() => {
-    loadPosts();
-  }, [loadPosts]);
+  usePortalRefresh(loadPosts);
 
   const visiblePosts = useMemo(() => {
     if (filterType === "ALL") return posts;

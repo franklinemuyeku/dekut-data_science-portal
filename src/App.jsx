@@ -8,6 +8,7 @@ import {
   listExamAnnouncements,
   listLessons,
   listMaterials,
+  listTimelinePosts,
   recordInstalledAppOpenUsage,
   subscribePortalAuth
 } from "./services/portalApi";
@@ -58,19 +59,22 @@ export default function App() {
   }, [navigate]);
 
   const syncPortalReminders = useCallback(async () => {
-    const [lessonsRes, assignmentsRes, materialsRes, noticesRes, examRes] = await Promise.all([
-      listLessons(),
-      listAssignments(),
-      listMaterials(),
-      listAnnouncements(),
-      listExamAnnouncements()
-    ]);
+    const [lessonsRes, assignmentsRes, materialsRes, noticesRes, examRes, timelineRes] =
+      await Promise.all([
+        listLessons(),
+        listAssignments(),
+        listMaterials(),
+        listAnnouncements(),
+        listExamAnnouncements(),
+        listTimelinePosts({ limit: 30 })
+      ]);
     await checkPortalRemindersNow({
       lessons: lessonsRes.data || [],
       assignments: assignmentsRes.data || [],
       materials: materialsRes.data || [],
       announcements: noticesRes.data || [],
-      examAnnouncements: examRes.data || []
+      examAnnouncements: examRes.data || [],
+      timelinePosts: timelineRes.data || []
     });
   }, []);
 
@@ -82,12 +86,17 @@ export default function App() {
         syncPortalReminders();
       }
     };
+    const onManualRefresh = () => {
+      syncPortalReminders();
+    };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", syncPortalReminders);
+    window.addEventListener("dsa-portal-refresh", onManualRefresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", syncPortalReminders);
+      window.removeEventListener("dsa-portal-refresh", onManualRefresh);
     };
   }, [syncPortalReminders, pwaState.alertsEnabled]);
 

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listAnnouncements, listLessons } from "../services/portalApi";
 import { downloadTimetablePdf } from "../utils/timetablePdf";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 import {
   WEEKDAYS,
   getLessonStatus,
@@ -16,7 +17,7 @@ export default function Timetable() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
-  useEffect(() => {
+  const loadTimetable = useCallback(() => {
     Promise.all([listLessons(), listAnnouncements({ limit: 1 })]).then(
       ([lessonsRes, noticesRes]) => {
         setLessons(lessonsRes.data || []);
@@ -26,6 +27,8 @@ export default function Timetable() {
       }
     );
   }, []);
+
+  usePortalRefresh(loadTimetable);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);

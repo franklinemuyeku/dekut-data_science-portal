@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   listAnnouncements,
@@ -6,6 +6,7 @@ import {
   listExamAnnouncements,
   listLessons
 } from "../services/portalApi";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
 import TimelineBlock from "../components/TimelineBlock";
 import {
@@ -22,12 +23,14 @@ export default function Dashboard({ profile }) {
   const [examNotices, setExamNotices] = useState([]);
   const [now, setNow] = useState(() => new Date());
 
-  useEffect(() => {
+  const loadDashboard = useCallback(() => {
     listLessons().then(({ data }) => setAllLessons(data || []));
     listAssignments({ limit: 3 }).then(({ data }) => setAssignments(data || []));
     listAnnouncements({ limit: 3 }).then(({ data }) => setNotices(data || []));
     listExamAnnouncements().then(({ data }) => setExamNotices(data || []));
   }, []);
+
+  usePortalRefresh(loadDashboard);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);

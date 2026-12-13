@@ -423,9 +423,62 @@ async function syncReminderStateToSw(baseline = null, sent = null) {
       materialIds: currentBaseline.materialIds || null,
       announcementIds: currentBaseline.announcementIds || null,
       examAnnouncementIds: currentBaseline.examAnnouncementIds || null,
+      timelinePostIds: currentBaseline.timelinePostIds || null,
       sent: currentSent
     }
   });
+}
+
+export async function checkAndApplyAppUpdates() {
+  if (typeof window === "undefined") {
+    return { updatedApp: false, ok: true };
+  }
+  let updatedApp = false;
+
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        if (reg.waiting) {
+          updatedApp = true;
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+        await reg.update().catch(() => {});
+        if (reg.waiting) {
+          updatedApp = true;
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        } else if (reg.installing) {
+          updatedApp = true;
+          const installing = reg.installing;
+          await new Promise((resolve) => {
+            const timeout = setTimeout(resolve, 2500);
+            installing.addEventListener("statechange", () => {
+              if (installing.state === "installed") {
+                if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+                clearTimeout(timeout);
+                resolve();
+              }
+            });
+          });
+        }
+        const activeWorker = reg.active || navigator.serviceWorker.controller;
+        activeWorker?.postMessage({ type: "CLEAR_SHELL_CACHE" });
+      }
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith("dsa-portal-shell-"))
+          .map((k) => caches.delete(k))
+      );
+    }
+  } catch {
+    // Proceed with data refresh even if SW update check hits network lag.
+  }
+
+  window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+  return { updatedApp, ok: true };
 }
 
 export async function checkPortalRemindersNow(
@@ -434,7 +487,8 @@ export async function checkPortalRemindersNow(
     assignments = [],
     materials = [],
     announcements = [],
-    examAnnouncements = []
+    examAnnouncements = [],
+    timelinePosts = []
   },
   now = new Date()
 ) {
@@ -618,6 +672,24 @@ export async function checkPortalRemindersNow(
           });
         }
       }
+
+      const prevTimeline = new Set(baseline.timelinePostIds || []);
+      for (const post of timelinePosts) {
+        if (!prevTimeline.has(post.id)) {
+          const author = post.author_name || post.author_admission || "Member";
+          const preview =
+            String(post.body || "").trim().slice(0, 120) ||
+            (post.media_name
+              ? `Shared media: ${post.media_name}`
+              : post.link_url || "Shared an update on Class Timeline");
+          await notifyOnce(`new-tl-${post.id}`, {
+            title: `New Timeline post by ${author}`,
+            body: preview,
+            tag: `tl-post-${post.id}`,
+            to: "/timeline"
+          });
+        }
+      }
     }
 
     // 4. Early CATs & Exams starting reminders (up to 3 hours & 45 min ahead so students arrive on time)
@@ -672,6 +744,7 @@ export async function checkPortalRemindersNow(
     materialIds: materials.map((m) => m.id),
     announcementIds: announcements.map((n) => n.id),
     examAnnouncementIds: examAnnouncements.map((ex) => ex.id),
+    timelinePostIds: timelinePosts.map((p) => p.id),
     updatedAt: now.toISOString()
   };
 

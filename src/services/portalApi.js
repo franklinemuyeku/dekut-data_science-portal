@@ -1667,6 +1667,21 @@ export async function createTimelinePost({ body = "", link_url = "" }, mediaFile
     if (error && mediaPath) {
       await supabase.storage.from("materials").remove([mediaPath]);
     }
+    if (!error) {
+      try {
+        supabase.functions.invoke("send-push", {
+          body: {
+            action: "timeline-notify",
+            admission_number: cleanAdmission
+          }
+        }).catch(() => {});
+      } catch {
+        // Optional when Edge Function is unreachable.
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+      }
+    }
     return { error };
   }
 
@@ -1684,6 +1699,9 @@ export async function createTimelinePost({ body = "", link_url = "" }, mediaFile
     blobUrl,
     created_at: new Date().toISOString()
   });
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+  }
   return { error: null };
 }
 

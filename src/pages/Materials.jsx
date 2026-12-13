@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import DocumentPreviewModal from "../components/DocumentPreviewModal";
+import { usePortalRefresh } from "../utils/usePortalRefresh";
 import {
   downloadMaterialItem,
   downloadUnitMaterialsBundle,
@@ -27,7 +28,7 @@ export default function Materials({ profile }) {
   const [bundlingKey, setBundlingKey] = useState("");
   const [previewItem, setPreviewItem] = useState(null);
 
-  useEffect(() => {
+  const loadMaterialsData = useCallback(() => {
     Promise.all([listUnits(), listMaterials()]).then(([unitsRes, materialsRes]) => {
       setUnitsList(unitsRes.data || []);
       setMaterials(materialsRes.data || []);
@@ -36,6 +37,8 @@ export default function Materials({ profile }) {
       setLoading(false);
     });
   }, []);
+
+  usePortalRefresh(loadMaterialsData);
 
   const unitGroups = useMemo(
     () => groupMaterialsByUnit(unitsList, materials),
