@@ -1,11 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
-      "package_name": "ke.ac.dkut.dsportal.twa",
+      "package_name": "dev.workers.franklynmuyeku.dekut_data_science_portal.twa",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_PWABUILDER_SHA256_FINGERPRINT"
+        "7D:EA:17:1F:5C:A5:23:DB:C7:26:82:49:06:A6:BC:76:13:2D:BB:1B:EF:51:BE:C9:90:8F:5D:11:CA:D9:06:34"
       ]
     }
   }

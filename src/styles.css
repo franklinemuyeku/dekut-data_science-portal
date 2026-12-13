@@ -2080,3 +2080,116 @@ a.status-badge:hover {
     background: #fff;
     border-top: 1px solid var(--border);
 }
+
+.auth-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+/* Dark Mode Theme */
+:root[data-theme="dark"] {
+    --bg: #07110b;
+    --surface: rgba(13, 27, 19, 0.92);
+    --surface-solid: #0f2016;
+    --surface-muted: #162b1f;
+    --ink: #ecfdf5;
+    --ink-muted: #b8d3c3;
+    --ink-subtle: #89ad98;
+    --border: #234130;
+    --border-strong: #2f5740;
+    --accent: #16a34a;
+    --accent-hover: #15803d;
+    --accent-soft: rgba(34, 197, 94, 0.16);
+    --accent-border: rgba(34, 197, 94, 0.36);
+    --gold: #eab308;
+    --gold-deep: #fde047;
+    --gold-soft: rgba(234, 179, 8, 0.14);
+    --gold-border: rgba(234, 179, 8, 0.36);
+    --danger: #f87171;
+    --danger-bg: rgba(185, 28, 28, 0.22);
+    --ok: #4ade80;
+    --ok-bg: rgba(21, 128, 61, 0.24);
+    color-scheme: dark;
+}
+
+:root[data-theme="dark"] .campus-bg-portal .campus-bg-overlay {
+    background: linear-gradient(180deg, rgba(5, 13, 8, 0.62), rgba(5, 13, 8, 0.78));
+}
+
+:root[data-theme="dark"] .campus-bg-auth .campus-bg-overlay {
+    background: linear-gradient(160deg, rgba(4, 12, 7, 0.56), rgba(6, 18, 11, 0.45) 55%, rgba(4, 12, 7, 0.66));
+}
+
+:root[data-theme="dark"] .topbar {
+    background: rgba(12, 24, 17, 0.94);
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="dark"] .auth-card {
+    background: rgba(14, 29, 20, 0.94);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="dark"] .button-outline,
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] .pill,
+:root[data-theme="dark"] .unit-card,
+:root[data-theme="dark"] .stat-card.interactive:hover,
+:root[data-theme="dark"] .chatbot-panel,
+:root[data-theme="dark"] .chatbot-chips,
+:root[data-theme="dark"] .chatbot-form,
+:root[data-theme="dark"] .chatbot-msg.bot .chatbot-bubble,
+:root[data-theme="dark"] .doc-modal,
+:root[data-theme="dark"] .timeline-media-bar {
+    background: var(--surface-solid);
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .button-outline:hover {
+    background: var(--surface-muted);
+    border-color: var(--accent);
+}
+
+:root[data-theme="dark"] .pill.active,
+:root[data-theme="dark"] .pill:hover {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+:root[data-theme="dark"] .dashboard-block,
+:root[data-theme="dark"] .exam-special-panel {
+    background: linear-gradient(180deg, rgba(22, 36, 22, 0.94), rgba(14, 28, 19, 0.94));
+}
+
+:root[data-theme="dark"] .timeline-composer,
+:root[data-theme="dark"] .timeline-post,
+:root[data-theme="dark"] .chatbot-messages,
+:root[data-theme="dark"] .dropzone,
+:root[data-theme="dark"] .doc-modal-body,
+:root[data-theme="dark"] .doc-preview-text {
+    background: var(--surface-muted);
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .timeline-link-card:hover {
+    background: rgba(34, 197, 94, 0.24);
+}
+
+:root[data-theme="dark"] tbody tr:hover {
+    background: var(--accent-soft);
+}
+
+:root[data-theme="dark"] .pwa-banner {
+    background: rgba(234, 179, 8, 0.14);
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .chatbot-fab {
+    box-shadow: 0 0 0 3px rgba(13, 27, 19, 0.95), 0 14px 30px rgba(0, 0, 0, 0.55);
+}

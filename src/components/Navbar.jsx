@@ -9,14 +9,17 @@ import {
   promptInstallPortalApp,
   subscribeInstallAndAlertState
 } from "../services/portalNotifications";
+import { getTheme, subscribeTheme, toggleTheme } from "../utils/theme";
 import { isAdminIdentity } from "../utils/validation";
 
 export default function Navbar({ profile }) {
   const navigate = useNavigate();
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [updateState, setUpdateState] = useState("idle"); // idle | busy | done
+  const [theme, setThemeState] = useState(() => getTheme());
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
+  useEffect(() => subscribeTheme(setThemeState), []);
 
   async function handleInstantUpdate() {
     if (updateState === "busy") return;
@@ -72,6 +75,15 @@ export default function Navbar({ profile }) {
         {isMainAdmin && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="topbar-actions">
+        <button
+          type="button"
+          className="button button-outline small"
+          onClick={toggleTheme}
+          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
+        </button>
         <button
           type="button"
           className={`button button-outline small ${updateState === "done" ? "alert-btn active" : ""}`}

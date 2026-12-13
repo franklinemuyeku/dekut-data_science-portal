@@ -12,6 +12,7 @@ import {
   requestNotificationOnUserGesture,
   subscribeInstallAndAlertState
 } from "../services/portalNotifications";
+import { getTheme, subscribeTheme, toggleTheme } from "../utils/theme";
 import {
   ADMISSION_NUMBER_EXAMPLE,
   extractAdmissionYear,
@@ -27,9 +28,11 @@ export default function Login() {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
+  const [theme, setThemeState] = useState(() => getTheme());
   const navigate = useNavigate();
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
+  useEffect(() => subscribeTheme(setThemeState), []);
 
   const firstNameOk = isValidFirstName(firstName);
   const admissionOk = isValidDataScienceAdmission(admission);
@@ -69,7 +72,17 @@ export default function Login() {
   return (
     <main className="auth-wrap">
       <section className="auth-card">
-        <div className="logo-mark">DSA</div>
+        <div className="auth-card-top">
+          <div className="logo-mark" style={{ marginBottom: 0 }}>DSA</div>
+          <button
+            type="button"
+            className="button button-outline small"
+            onClick={toggleTheme}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
+          </button>
+        </div>
         <p className="eyebrow">DATA SCIENCE AND ANALYTICS PORTAL</p>
         <h1>Student & Admin Sign in</h1>
         <p className="muted">
