@@ -33,6 +33,7 @@ import Timetable from "./pages/Timetable";
 import Assignments from "./pages/Assignments";
 import Materials from "./pages/Materials";
 import Announcements from "./pages/Announcements";
+import DownloadApk from "./pages/DownloadApk";
 import Exams from "./pages/Exams";
 import Feedback from "./pages/Feedback";
 import Admin from "./pages/Admin";
@@ -202,6 +203,11 @@ export default function App() {
           path="/register"
           element={isAuthenticated ? <Navigate to={homePath} replace /> : <Register />}
         />
+        <Route
+          path="/download"
+          element={<DownloadApk isAuthenticated={isAuthenticated} />}
+        />
+        <Route path="/apk" element={<Navigate to="/download" replace />} />
         <Route
           path="/dashboard"
           element={

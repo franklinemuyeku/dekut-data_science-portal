@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   demoQuickLogin,
   isLiveSupabase,
@@ -125,37 +125,37 @@ export default function Login() {
 
         {status && <p className={status.type}>{status.text}</p>}
 
-        {(pwaState.canInstall ||
-          (pwaState.isInstalled && pwaState.notificationSupported && !pwaState.alertsEnabled)) && (
-          <div className="pwa-install-box">
-            <p className="demo-box-title">Mobile & Desktop App</p>
-            <div className="demo-box-actions">
-              {pwaState.canInstall && (
-                <button
-                  type="button"
-                  className="button small"
-                  onClick={async () => {
-                    const res = await promptInstallPortalApp();
-                    if (res?.outcome === "accepted" && pwaState.notificationSupported) {
-                      await enablePortalNotifications();
-                    }
-                  }}
-                >
-                  Install DSA App
-                </button>
-              )}
-              {pwaState.notificationSupported && !pwaState.alertsEnabled && (
-                <button
-                  type="button"
-                  className="button button-outline small"
-                  onClick={() => enablePortalNotifications()}
-                >
-                  Enable Notifications
-                </button>
-              )}
-            </div>
+        <div className="pwa-install-box">
+          <p className="demo-box-title">Mobile &amp; Desktop App</p>
+          <div className="demo-box-actions">
+            <Link className="button button-outline small" to="/download">
+              Download Android APK
+            </Link>
+            {pwaState.canInstall && (
+              <button
+                type="button"
+                className="button small"
+                onClick={async () => {
+                  const res = await promptInstallPortalApp();
+                  if (res?.outcome === "accepted" && pwaState.notificationSupported) {
+                    await enablePortalNotifications();
+                  }
+                }}
+              >
+                Install DSA App
+              </button>
+            )}
+            {pwaState.notificationSupported && !pwaState.alertsEnabled && (
+              <button
+                type="button"
+                className="button button-outline small"
+                onClick={() => enablePortalNotifications()}
+              >
+                Enable Notifications
+              </button>
+            )}
           </div>
-        )}
+        </div>
 
         {!isLiveSupabase && (
           <div className="demo-box">
