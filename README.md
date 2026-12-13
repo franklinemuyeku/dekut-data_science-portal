@@ -1,6 +1,10 @@
-# Data Science Student Portal (DeKUT)
+# Data Science and Analytics Portal (DeKUT)
 
-React + Vite + Supabase portal for Data Science students with:
+Live Portal & App: **https://dekut-data-science-portal.franklynmuyeku.workers.dev/**  
+Download Android APK: **https://dekut-data-science-portal.franklynmuyeku.workers.dev/download**  
+Direct APK File: **https://dekut-data-science-portal.franklynmuyeku.workers.dev/downloads/dsa-portal.apk**
+
+React + Vite + Supabase portal for DeKUT Data Science students (`C041-01-XXXX/YYYY`) with:
 - Restricted registration & login (`@students.dkut.ac.ke` email + `C041-01-XXXX/YYYY` Data Science admission number for any year + admin-approved allowlist)
 - Password reset flow (`/reset-password`)
 - Administrator dashboard to publish & delete lessons, upload/delete learning materials, post/delete announcements, and manage approved students (single or bulk)

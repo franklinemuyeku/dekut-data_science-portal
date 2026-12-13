@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 Allow: /download
 Allow: /downloads/
+Sitemap: https://dekut-data-science-portal.franklynmuyeku.workers.dev/sitemap.xml
