@@ -240,11 +240,15 @@ const portalListeners = new Set();
 export function isInstalledApp() {
   if (typeof window === "undefined") return false;
   try {
+    if (typeof document !== "undefined" && document.referrer?.startsWith("android-app://")) {
+      window.sessionStorage?.setItem("dkut_ds_twa_mode", "1");
+    }
     return Boolean(
       window.matchMedia?.("(display-mode: standalone)")?.matches ||
         window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
         window.matchMedia?.("(display-mode: minimal-ui)")?.matches ||
-        window.navigator?.standalone === true
+        window.navigator?.standalone === true ||
+        window.sessionStorage?.getItem("dkut_ds_twa_mode") === "1"
     );
   } catch {
     return false;
