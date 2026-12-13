@@ -1391,3 +1391,124 @@ revoke all on function public.admin_delete_push_subscriptions(text, text, uuid[]
 grant execute on function public.admin_delete_push_subscriptions(text, text, uuid[]) to anon, authenticated, service_role;
 revoke all on function public.push_try_claim_scheduled(text) from public;
 grant execute on function public.push_try_claim_scheduled(text) to service_role, anon, authenticated;
+
+-- Group Timeline posts (members can share text, links, photos, videos, and files; only admin can delete).
+create table if not exists public.timeline_posts (
+  id uuid primary key default gen_random_uuid(),
+  author_name text default '',
+  author_admission text not null,
+  body text default '',
+  link_url text,
+  media_path text,
+  media_name text,
+  media_type text default 'none' check (media_type in ('none', 'image', 'video', 'audio', 'document', 'other')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.timeline_posts enable row level security;
+grant select on table public.timeline_posts to anon, authenticated;
+
+drop policy if exists "signed in users read timeline posts" on public.timeline_posts;
+create policy "signed in users read timeline posts" on public.timeline_posts
+for select to anon, authenticated using (true);
+
+drop policy if exists "admins delete timeline posts" on public.timeline_posts;
+create policy "admins delete timeline posts" on public.timeline_posts
+for delete to authenticated using (public.is_admin());
+
+create or replace function public.portal_list_timeline_posts()
+returns setof public.timeline_posts
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.timeline_posts
+  order by created_at desc
+  limit 200;
+$$;
+
+create or replace function public.create_timeline_post(
+  p_admission text,
+  p_first_name text default '',
+  p_body text default '',
+  p_link_url text default null,
+  p_media_path text default null,
+  p_media_name text default null,
+  p_media_type text default 'none'
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_admission text;
+  clean_body text;
+  clean_link text;
+  clean_media_path text;
+  clean_media_type text;
+begin
+  clean_admission := upper(trim(coalesce(p_admission, '')));
+  if clean_admission !~ '^C041-01-[0-9]{4}/[0-9]{4}$' then
+    raise exception 'Valid student admission number required to post.';
+  end if;
+
+  clean_body := trim(coalesce(p_body, ''));
+  clean_link := nullif(trim(coalesce(p_link_url, '')), '');
+  if clean_link is not null and clean_link !~* '^https?://' then
+    raise exception 'Shared link must start with http:// or https://';
+  end if;
+
+  clean_media_path := nullif(trim(coalesce(p_media_path, '')), '');
+  clean_media_type := lower(trim(coalesce(p_media_type, 'none')));
+  if clean_media_type not in ('none', 'image', 'video', 'audio', 'document', 'other') then
+    clean_media_type := 'other';
+  end if;
+
+  if clean_body = '' and clean_link is null and clean_media_path is null then
+    raise exception 'Add text, a link, or a media file before posting.';
+  end if;
+
+  insert into public.timeline_posts (
+    author_name,
+    author_admission,
+    body,
+    link_url,
+    media_path,
+    media_name,
+    media_type
+  )
+  values (
+    initcap(trim(coalesce(p_first_name, ''))),
+    clean_admission,
+    clean_body,
+    clean_link,
+    clean_media_path,
+    nullif(trim(coalesce(p_media_name, '')), ''),
+    clean_media_type
+  );
+end;
+$$;
+
+create or replace function public.admin_delete_timeline_post(p_email text, p_admission text, p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can delete timeline posts.';
+  end if;
+  delete from public.timeline_posts where id = p_id;
+end;
+$$;
+
+revoke all on function public.portal_list_timeline_posts() from public;
+grant execute on function public.portal_list_timeline_posts() to anon, authenticated;
+revoke all on function public.create_timeline_post(text, text, text, text, text, text, text) from public;
+grant execute on function public.create_timeline_post(text, text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.admin_delete_timeline_post(text, text, uuid) from public;
+grant execute on function public.admin_delete_timeline_post(text, text, uuid) to anon, authenticated;

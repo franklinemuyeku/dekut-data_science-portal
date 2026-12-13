@@ -1,4 +1,5 @@
 import { supabase } from "../supabase";
+import { createZipBlob } from "../utils/zipDownload";
 import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
   ADMIN_ADMISSION,
@@ -214,6 +215,20 @@ const initialDemoState = () => ({
       start_time: "09:00",
       venue: "Resource Centre Lab 2",
       notes: "Arrive 20 minutes early with your student ID and scientific calculator.",
+      created_at: new Date().toISOString()
+    }
+  ],
+  timeline_posts: [
+    {
+      id: "demo-tl-1",
+      author_name: "Frankline",
+      author_admission: ADMIN_ADMISSION,
+      body: "Welcome to the Class Timeline! Share study links, class photos, datasets, or quick updates with the group.",
+      link_url: "https://colab.research.google.com/",
+      media_path: null,
+      media_name: null,
+      media_type: "none",
+      signed_url: null,
       created_at: new Date().toISOString()
     }
   ]
@@ -1027,6 +1042,97 @@ export async function downloadMaterialItem(item, profile = null) {
   return { error: null };
 }
 
+export async function downloadUnitMaterialsBundle(
+  unitName,
+  items = [],
+  profile = null,
+  onProgress = null
+) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { error: { message: "No materials available in this unit to download." } };
+  }
+
+  const encoder = new TextEncoder();
+  const zipEntries = [];
+  const failedFiles = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (onProgress) onProgress({ completed: i, total: items.length });
+
+    try {
+      let bytes = null;
+      if (supabase && item.file_path && !String(item.file_path).startsWith("demo/")) {
+        const { data, error } = await supabase.storage
+          .from("materials")
+          .createSignedUrl(item.file_path, 120);
+        if (error || !data?.signedUrl) {
+          throw new Error(error?.message || "Could not sign file URL");
+        }
+        const res = await fetch(data.signedUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        bytes = new Uint8Array(await res.arrayBuffer());
+      } else if (item.blobUrl || String(item.file_path || "").startsWith("blob:")) {
+        const res = await fetch(item.blobUrl || item.file_path);
+        bytes = new Uint8Array(await res.arrayBuffer());
+      } else {
+        const demoText = item.demoContent || `${item.title || item.file_name || "Material"}\n`;
+        bytes = encoder.encode(demoText);
+      }
+      zipEntries.push({
+        name: item.file_name || `${item.title || `material-${i + 1}`}.txt`,
+        data: bytes
+      });
+    } catch {
+      failedFiles.push(item.file_name || item.title || `File ${i + 1}`);
+    }
+  }
+
+  if (onProgress) onProgress({ completed: items.length, total: items.length });
+
+  if (zipEntries.length === 0) {
+    return {
+      error: {
+        message: "Could not bundle the unit materials for download. Try downloading individual files."
+      }
+    };
+  }
+
+  const cleanSlug =
+    String(unitName || "unit")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "") || "unit";
+  const zipName = `${cleanSlug}-materials.zip`;
+  const zipBlob = createZipBlob(zipEntries);
+  const zipUrl = URL.createObjectURL(zipBlob);
+  const a = document.createElement("a");
+  a.href = zipUrl;
+  a.download = zipName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(zipUrl), 4000);
+
+  await recordMaterialDownload(
+    {
+      title: `${unitName || "Unit"} (${zipEntries.length} files)`,
+      file_name: zipName
+    },
+    profile
+  );
+  notifyMaterialDownloaded({
+    id: `unit-${cleanSlug}`,
+    title: `${unitName || "Unit"} (${zipEntries.length} files)`,
+    unit: unitName || "Course Unit",
+    file_name: zipName
+  });
+
+  return {
+    error: null,
+    count: zipEntries.length,
+    failedCount: failedFiles.length
+  };
+}
+
 export async function listAnnouncements({ limit = null } = {}) {
   if (supabase) {
     const { data, error } = await supabase.rpc("portal_list_announcements");
@@ -1470,5 +1576,134 @@ export async function deleteStudentReview(id) {
     });
   }
   demoState.student_reviews = demoState.student_reviews.filter((r) => r.id !== id);
+  return { error: null };
+}
+
+function detectTimelineMediaType(file) {
+  if (!file) return "none";
+  const mime = String(file.type || "").toLowerCase();
+  const name = String(file.name || "").toLowerCase();
+  if (mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name)) return "image";
+  if (mime.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg)$/i.test(name)) return "video";
+  if (mime.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|opus)$/i.test(name)) return "audio";
+  if (/\.(pdf|docx?|pptx?|xlsx?|csv|txt|md|json|ipynb|py|sql|r|zip)$/i.test(name)) return "document";
+  return "other";
+}
+
+function normalizeHttpLink(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return { url: null, error: null };
+  const candidate = /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { url: null, error: { message: "Links must use http:// or https://." } };
+    }
+    return { url: parsed.href, error: null };
+  } catch {
+    return { url: null, error: { message: "Enter a valid link URL (e.g. https://example.com)." } };
+  }
+}
+
+export async function listTimelinePosts({ limit = null } = {}) {
+  if (supabase) {
+    const { data, error } = await supabase.rpc("portal_list_timeline_posts");
+    if (error) return { data: null, error };
+    let rows = data || [];
+    if (limit) rows = rows.slice(0, limit);
+    const enriched = await Promise.all(
+      rows.map(async (item) => {
+        if (!item.media_path) return item;
+        const { data: signed } = await supabase.storage
+          .from("materials")
+          .createSignedUrl(item.media_path, 3600);
+        return { ...item, signed_url: signed?.signedUrl || null };
+      })
+    );
+    return { data: enriched, error: null };
+  }
+  const rows = [...(demoState.timeline_posts || [])];
+  return { data: limit ? rows.slice(0, limit) : rows, error: null };
+}
+
+export async function createTimelinePost({ body = "", link_url = "" }, mediaFile = null, profile = null) {
+  const cleanAdmission = normalizeAdmissionNumber(profile?.admission_number);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return { error: { message: "Sign in with a valid admission number first." } };
+  }
+  const cleanFirstName = normalizeFirstName(profile?.first_name);
+  const cleanBody = String(body || "").trim();
+  const { url: cleanLink, error: linkErr } = normalizeHttpLink(link_url);
+  if (linkErr) return { error: linkErr };
+
+  if (!cleanBody && !cleanLink && !mediaFile) {
+    return { error: { message: "Write text, paste a link, or attach a photo/media file first." } };
+  }
+
+  const mediaType = detectTimelineMediaType(mediaFile);
+
+  if (supabase) {
+    let mediaPath = null;
+    let mediaName = null;
+    if (mediaFile) {
+      const safeName = mediaFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      mediaPath = `timeline/${crypto.randomUUID()}-${safeName}`;
+      mediaName = mediaFile.name;
+      const { error: uploadError } = await supabase.storage
+        .from("materials")
+        .upload(mediaPath, mediaFile);
+      if (uploadError) return { error: uploadError };
+    }
+
+    const { error } = await supabase.rpc("create_timeline_post", {
+      p_admission: cleanAdmission,
+      p_first_name: cleanFirstName,
+      p_body: cleanBody,
+      p_link_url: cleanLink,
+      p_media_path: mediaPath,
+      p_media_name: mediaName,
+      p_media_type: mediaType
+    });
+    if (error && mediaPath) {
+      await supabase.storage.from("materials").remove([mediaPath]);
+    }
+    return { error };
+  }
+
+  const blobUrl = mediaFile ? URL.createObjectURL(mediaFile) : null;
+  demoState.timeline_posts.unshift({
+    id: `demo-tl-${Date.now()}`,
+    author_name: cleanFirstName,
+    author_admission: cleanAdmission,
+    body: cleanBody,
+    link_url: cleanLink,
+    media_path: blobUrl,
+    media_name: mediaFile ? mediaFile.name : null,
+    media_type: mediaType,
+    signed_url: blobUrl,
+    blobUrl,
+    created_at: new Date().toISOString()
+  });
+  return { error: null };
+}
+
+export async function removeTimelinePost(post) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+  if (!post?.id) return { error: { message: "Missing timeline post ID." } };
+
+  if (supabase) {
+    const { error } = await supabase.rpc("admin_delete_timeline_post", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_id: post.id
+    });
+    if (error) return { error };
+    if (post.media_path) {
+      await supabase.storage.from("materials").remove([post.media_path]);
+    }
+    return { error: null };
+  }
+  demoState.timeline_posts = (demoState.timeline_posts || []).filter((p) => p.id !== post.id);
   return { error: null };
 }

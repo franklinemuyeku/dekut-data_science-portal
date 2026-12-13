@@ -17,6 +17,7 @@ import {
   listLessons,
   listMaterials,
   listStudentReviews,
+  listTimelinePosts,
   listUnits,
   listUsageLogs,
   markStudentReviewStatus,
@@ -25,6 +26,7 @@ import {
   removeExamAnnouncement,
   removeLesson,
   removeMaterialItem,
+  removeTimelinePost,
   removeUnit,
   runScheduledPushNow,
   testAdminPushBroadcast,
@@ -108,6 +110,7 @@ export default function Admin() {
   const [materials, setMaterials] = useState([]);
   const [notices, setNotices] = useState([]);
   const [examNotices, setExamNotices] = useState([]);
+  const [timelinePosts, setTimelinePosts] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [studentCount, setStudentCount] = useState(0);
   const [pushDevices, setPushDevices] = useState(0);
@@ -121,6 +124,7 @@ export default function Admin() {
       materialsRes,
       noticesRes,
       examNoticesRes,
+      timelineRes,
       reviewsRes,
       studentsRes,
       usageRes,
@@ -132,6 +136,7 @@ export default function Admin() {
       listMaterials(),
       listAnnouncements(),
       listExamAnnouncements(),
+      listTimelinePosts(),
       listStudentReviews(),
       listApprovedStudents(),
       listUsageLogs(),
@@ -143,6 +148,7 @@ export default function Admin() {
     setMaterials(materialsRes.data || []);
     setNotices(noticesRes.data || []);
     setExamNotices(examNoticesRes.data || []);
+    setTimelinePosts(timelineRes.data || []);
     setReviews(reviewsRes.data || []);
     setStudentCount((studentsRes.data || []).length);
     setPushDevices(pushRes.data || 0);
@@ -155,6 +161,7 @@ export default function Admin() {
       materialsRes.error ||
       noticesRes.error ||
       examNoticesRes.error ||
+      timelineRes.error ||
       reviewsRes.error ||
       studentsRes.error ||
       usageRes.error;
@@ -391,6 +398,16 @@ export default function Admin() {
     if (error) setStatus({ type: "error", text: error.message });
     else {
       setStatus({ type: "success", text: "CAT / Exam announcement deleted." });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  async function deleteTimelinePostItem(post) {
+    if (!confirm("Delete this Group Timeline post?")) return;
+    const { error } = await removeTimelinePost(post);
+    if (error) setStatus({ type: "error", text: error.message });
+    else {
+      setStatus({ type: "success", text: "Timeline post deleted." });
       await loadAll({ preserveSuccess: true });
     }
   }
@@ -1341,6 +1358,36 @@ export default function Admin() {
                   </small>
                 </div>
                 <button className="text-button" onClick={() => deleteExamNotice(ex.id)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="panel table-panel">
+        <h2>Group Timeline posts ({timelinePosts.length})</h2>
+        {timelinePosts.length === 0 ? (
+          <p className="muted">No group timeline posts yet.</p>
+        ) : (
+          <div className="manage-list">
+            {timelinePosts.map((post) => (
+              <div className="manage-row" key={post.id}>
+                <div>
+                  <b>
+                    {post.author_name || "Member"} ({post.author_admission})
+                  </b>
+                  <small>
+                    {new Date(post.created_at).toLocaleString()}
+                    {post.media_name ? ` · Media: ${post.media_name}` : ""}
+                    {post.link_url ? ` · Link: ${post.link_url}` : ""}
+                  </small>
+                  {post.body && (
+                    <p style={{ margin: "4px 0 0", whiteSpace: "pre-wrap" }}>{post.body}</p>
+                  )}
+                </div>
+                <button className="text-button" onClick={() => deleteTimelinePostItem(post)}>
                   Delete
                 </button>
               </div>

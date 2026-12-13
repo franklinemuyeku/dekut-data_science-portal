@@ -36,6 +36,7 @@ import Exams from "./pages/Exams";
 import Feedback from "./pages/Feedback";
 import Admin from "./pages/Admin";
 import Students from "./pages/Students";
+import Timeline from "./pages/Timeline";
 
 export default function App() {
   const [session, setSession] = useState(() => getPortalSession());
@@ -229,6 +230,14 @@ export default function App() {
           element={
             <ProtectedRoute {...protectedProps}>
               <Materials profile={profile} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/timeline"
+          element={
+            <ProtectedRoute {...protectedProps}>
+              <Timeline profile={profile} />
             </ProtectedRoute>
           }
         />

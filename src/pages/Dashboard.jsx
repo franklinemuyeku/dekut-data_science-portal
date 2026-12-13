@@ -7,6 +7,7 @@ import {
   listLessons
 } from "../services/portalApi";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
+import TimelineBlock from "../components/TimelineBlock";
 import {
   getAssignmentStatus,
   getExamStatus,
@@ -324,6 +325,8 @@ export default function Dashboard({ profile }) {
           <p className="muted">No assignment reminders posted yet.</p>
         )}
       </section>
+
+      <TimelineBlock profile={profile} limit={5} showHeaderLink />
     </main>
   );
 }

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import DocumentPreviewModal from "../components/DocumentPreviewModal";
-import { downloadMaterialItem, listMaterials, listUnits } from "../services/portalApi";
+import {
+  downloadMaterialItem,
+  downloadUnitMaterialsBundle,
+  listMaterials,
+  listUnits
+} from "../services/portalApi";
 import { downloadMaterialsCatalogPdf, groupMaterialsByUnit } from "../utils/materialsPdf";
 
 function getFileBadge(fileName) {
@@ -18,6 +23,8 @@ export default function Materials({ profile }) {
   const [materialQuery, setMaterialQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [bundleStatus, setBundleStatus] = useState(null);
+  const [bundlingKey, setBundlingKey] = useState("");
   const [previewItem, setPreviewItem] = useState(null);
 
   useEffect(() => {
@@ -87,6 +94,35 @@ export default function Materials({ profile }) {
     if (error) setErrorMsg(error.message);
   }
 
+  async function downloadUnitAll(groupName, items, key) {
+    setErrorMsg("");
+    setBundleStatus(null);
+    setBundlingKey(key);
+    const { error, count, failedCount } = await downloadUnitMaterialsBundle(
+      groupName,
+      items,
+      profile,
+      ({ completed, total }) => {
+        setBundleStatus({
+          type: "info",
+          text: `Preparing ${groupName} ZIP (${completed}/${total} files)…`
+        });
+      }
+    );
+    setBundlingKey("");
+    if (error) {
+      setBundleStatus(null);
+      setErrorMsg(error.message);
+    } else {
+      setBundleStatus({
+        type: "success",
+        text: `Downloaded ${count} ${count === 1 ? "file" : "files"} for ${groupName} as a ZIP bundle${
+          failedCount ? ` (${failedCount} skipped)` : ""
+        }.`
+      });
+    }
+  }
+
   return (
     <main className="page">
       <header className="page-head page-head-row">
@@ -112,6 +148,11 @@ export default function Materials({ profile }) {
       </header>
 
       {errorMsg && <p className="error">{errorMsg}</p>}
+      {bundleStatus && (
+        <p className={bundleStatus.type === "info" ? "muted" : bundleStatus.type}>
+          {bundleStatus.text}
+        </p>
+      )}
 
       {selectedUnitKey === null ? (
         <section className="panel">
@@ -155,34 +196,62 @@ export default function Materials({ profile }) {
             </p>
           ) : (
             <div className="unit-grid">
-              {visibleUnitGroups.map((group) => (
-                <button
-                  key={group.id || group.name}
-                  type="button"
-                  className="unit-card"
-                  onClick={() => openUnit(group.name)}
-                >
-                  <div className="unit-card-top">
-                    {group.code ? (
-                      <span className="unit-code-badge">{group.code}</span>
-                    ) : (
-                      <span className="unit-code-badge muted-badge">UNIT</span>
-                    )}
-                    <span className="unit-count-badge">
-                      {group.materials.length}{" "}
-                      {group.materials.length === 1 ? "file" : "files"}
-                    </span>
-                  </div>
-                  <h3>{group.name}</h3>
-                  <p>
-                    {group.description ||
-                      (group.materials.length > 0
-                        ? `Contains ${group.materials.length} downloadable resource${group.materials.length === 1 ? "" : "s"}.`
-                        : "No materials uploaded in this unit yet.")}
-                  </p>
-                  <span className="unit-card-cta">Open unit & search →</span>
-                </button>
-              ))}
+              {visibleUnitGroups.map((group) => {
+                const unitKey = group.name.toLowerCase();
+                const isBundling = bundlingKey === unitKey;
+                return (
+                  <article
+                    key={group.id || group.name}
+                    className="unit-card"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openUnit(group.name)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openUnit(group.name);
+                      }
+                    }}
+                  >
+                    <div className="unit-card-top">
+                      {group.code ? (
+                        <span className="unit-code-badge">{group.code}</span>
+                      ) : (
+                        <span className="unit-code-badge muted-badge">UNIT</span>
+                      )}
+                      <span className="unit-count-badge">
+                        {group.materials.length}{" "}
+                        {group.materials.length === 1 ? "file" : "files"}
+                      </span>
+                    </div>
+                    <h3>{group.name}</h3>
+                    <p>
+                      {group.description ||
+                        (group.materials.length > 0
+                          ? `Contains ${group.materials.length} downloadable resource${group.materials.length === 1 ? "" : "s"}.`
+                          : "No materials uploaded in this unit yet.")}
+                    </p>
+                    <div className="unit-card-actions">
+                      <span className="unit-card-cta">Open unit →</span>
+                      {group.materials.length > 0 && (
+                        <button
+                          type="button"
+                          className="button button-outline small"
+                          disabled={Boolean(bundlingKey)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            downloadUnitAll(group.name, group.materials, unitKey);
+                          }}
+                        >
+                          {isBundling
+                            ? "Bundling…"
+                            : `Download all (${group.materials.length})`}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -219,10 +288,30 @@ export default function Materials({ profile }) {
                     `${activeGroup.materials.length} material${activeGroup.materials.length === 1 ? "" : "s"} available in this unit.`}
                 </p>
               </div>
-              <span className="status-badge upcoming">
-                {activeGroup.materials.length}{" "}
-                {activeGroup.materials.length === 1 ? "material" : "materials"}
-              </span>
+              <div className="topbar-actions">
+                <span className="status-badge upcoming">
+                  {activeGroup.materials.length}{" "}
+                  {activeGroup.materials.length === 1 ? "material" : "materials"}
+                </span>
+                {activeGroup.materials.length > 0 && (
+                  <button
+                    type="button"
+                    className="button small"
+                    disabled={Boolean(bundlingKey)}
+                    onClick={() =>
+                      downloadUnitAll(
+                        activeGroup.name,
+                        activeGroup.materials,
+                        activeGroup.name.toLowerCase()
+                      )
+                    }
+                  >
+                    {bundlingKey === activeGroup.name.toLowerCase()
+                      ? "Zipping…"
+                      : `Download all (${activeGroup.materials.length})`}
+                  </button>
+                )}
+              </div>
             </section>
           )}
 
