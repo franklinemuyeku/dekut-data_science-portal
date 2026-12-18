@@ -8,6 +8,7 @@ import {
 } from "../services/portalApi";
 import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
+import { findSeededStudent } from "../utils/studentRoster";
 import TimelineBlock from "../components/TimelineBlock";
 import {
   getAssignmentStatus,
@@ -51,6 +52,12 @@ export default function Dashboard({ profile }) {
 
   const featuredStatus = featuredLesson ? getLessonStatus(featuredLesson, now) : null;
   const heroPhoto = CAMPUS_PHOTOS[0];
+  const fullStudentName =
+    String(profile?.full_name || "").trim() ||
+    findSeededStudent(profile?.admission_number)?.full_name ||
+    profile?.first_name ||
+    profile?.admission_number ||
+    "Student";
 
   function renderFeaturedLine() {
     if (!featuredLesson) {
@@ -99,7 +106,7 @@ export default function Dashboard({ profile }) {
                 : `${todayName.toUpperCase()} · DAILY BRIEFING`}
             {profile?.admission_number ? ` · ${profile.admission_number}` : ""}
           </p>
-          <h1>Hello, {profile?.first_name || profile?.admission_number || "Student"}</h1>
+          <h1>Hi, {fullStudentName}</h1>
           <p>{renderFeaturedLine()}</p>
           {featuredStatus && (
             <span className={`status-badge ${featuredStatus.tone} on-dark`}>

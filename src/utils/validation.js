@@ -16,25 +16,74 @@ export function normalizeAdmissionNumber(value) {
   return String(value ?? "").trim().toUpperCase();
 }
 
-export function normalizeFirstName(value) {
+function capitalizeWord(word) {
+  const clean = String(word || "").trim();
+  if (!clean) return "";
+  return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+}
+
+export function normalizeEnteredName(value) {
   const raw = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!raw) return "";
-  const firstWord = raw.split(" ")[0];
-  return firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase();
+  return raw
+    .split(" ")
+    .map(capitalizeWord)
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function normalizeFirstName(value) {
+  const normalized = normalizeEnteredName(value);
+  return normalized;
+}
+
+export function extractMatchableNameTokens(value) {
+  const parts = String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/[\s.,;]+/)
+    .filter(Boolean);
+
+  const tokens = [];
+  for (const part of parts) {
+    const stripped = part.replace(/['’`\-]/g, "").replace(/[^a-z]/g, "");
+    if (stripped.length >= 2) {
+      tokens.push(stripped);
+    }
+  }
+  return tokens;
+}
+
+export function isValidEnteredName(value) {
+  const raw = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (!raw) return false;
+  if (!/^[A-Za-z][A-Za-z\s'’.-]{1,79}$/.test(raw)) return false;
+  return extractMatchableNameTokens(raw).length > 0;
 }
 
 export function isValidFirstName(value) {
-  const clean = normalizeFirstName(value);
-  return /^[A-Za-z][A-Za-z'-]{1,39}$/.test(clean);
+  return isValidEnteredName(value);
+}
+
+export function validateEnteredName(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "Enter your first or second name.";
+  if (!isValidEnteredName(raw)) {
+    return "Name must contain at least 2 letters (no numbers or symbols).";
+  }
+  return "";
 }
 
 export function validateFirstName(value) {
-  const clean = normalizeFirstName(value);
-  if (!clean) return "Enter your first name.";
-  if (!isValidFirstName(clean)) {
-    return "First name must contain at least 2 letters (no numbers or symbols).";
-  }
-  return "";
+  return validateEnteredName(value);
+}
+
+export function doesNameMatchStudentRecord(enteredName, fullName) {
+  const enteredTokens = extractMatchableNameTokens(enteredName);
+  const recordTokens = extractMatchableNameTokens(fullName);
+  if (enteredTokens.length === 0 || recordTokens.length === 0) return false;
+  const recordSet = new Set(recordTokens);
+  return enteredTokens.every((token) => recordSet.has(token));
 }
 
 export function isValidSchoolEmail(value) {

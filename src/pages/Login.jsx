@@ -17,9 +17,9 @@ import {
   ADMISSION_NUMBER_EXAMPLE,
   extractAdmissionYear,
   isValidDataScienceAdmission,
-  isValidFirstName,
+  isValidEnteredName,
   validateAdmissionNumber,
-  validateFirstName
+  validateEnteredName
 } from "../utils/validation";
 
 export default function Login() {
@@ -34,7 +34,7 @@ export default function Login() {
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
   useEffect(() => subscribeTheme(setThemeState), []);
 
-  const firstNameOk = isValidFirstName(firstName);
+  const firstNameOk = isValidEnteredName(firstName);
   const admissionOk = isValidDataScienceAdmission(admission);
   const detectedYear = extractAdmissionYear(admission);
 
@@ -42,7 +42,7 @@ export default function Login() {
     e.preventDefault();
     setStatus(null);
 
-    const nameError = validateFirstName(firstName);
+    const nameError = validateEnteredName(firstName);
     if (nameError) return setStatus({ type: "error", text: nameError });
 
     const admissionError = validateAdmissionNumber(admission);
@@ -84,21 +84,21 @@ export default function Login() {
           </button>
         </div>
         <p className="eyebrow">DATA SCIENCE AND ANALYTICS PORTAL</p>
-        <h1>Student & Admin Sign in</h1>
+        <h1>Student Sign in</h1>
         <p className="muted">
           {pwaState.isInstalled
-            ? "Installed App Mode — enter your first name and admission number once and the app will remember you on future opens."
-            : "Enter your first name and Data Science admission number (any year) to enter the portal."}
+            ? "Installed App Mode — enter any of your registered names (first or second name) and admission number once to stay signed in."
+            : "Enter any of your registered names (first or second name) and your Data Science admission number to enter the portal."}
         </p>
 
         <form onSubmit={submit}>
-          <label>First name</label>
+          <label>First or second name</label>
           <input
             required
-            autoComplete="given-name"
+            autoComplete="name"
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
-            placeholder="e.g. Frankline"
+            placeholder="e.g. Alaric or Frankline"
           />
 
           <label>Data Science student admission number</label>
@@ -111,7 +111,7 @@ export default function Login() {
 
           <div className="live-checks" aria-live="polite">
             <span className={`check-pill ${firstNameOk ? "ok" : "warn"}`}>
-              {firstNameOk ? "✓" : "•"} First name
+              {firstNameOk ? "✓" : "•"} First / second name
             </span>
             <span className={`check-pill ${admissionOk ? "ok" : "warn"}`}>
               {admissionOk ? `✓ C041-01 (${detectedYear})` : "• C041-01-XXXX/YYYY"}

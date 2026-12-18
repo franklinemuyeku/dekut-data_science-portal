@@ -1,18 +1,20 @@
 import { supabase } from "../supabase";
+import { DATA_SCIENCE_STUDENTS, findSeededStudent } from "../utils/studentRoster";
 import { createZipBlob } from "../utils/zipDownload";
 import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
   ADMIN_ADMISSION,
   ADMIN_EMAIL,
   WEEKDAYS,
+  doesNameMatchStudentRecord,
   getLocalDateString,
   isAdminAdmission,
   isAdminIdentity,
   isValidDataScienceAdmission,
-  isValidFirstName,
+  isValidEnteredName,
   normalizeAdmissionNumber,
   normalizeEmail,
-  normalizeFirstName
+  normalizeEnteredName
 } from "../utils/validation";
 
 export const isLiveSupabase = Boolean(supabase);
@@ -28,26 +30,13 @@ function offsetDate(days) {
 
 const initialDemoState = () => ({
   session: null,
-  approved_students: [
-    {
-      id: "demo-admin-1",
-      email: ADMIN_EMAIL,
-      admission_number: ADMIN_ADMISSION,
-      role: "admin"
-    },
-    {
-      id: "demo-stu-2",
-      email: "jane.kamau@students.dkut.ac.ke",
-      admission_number: "C041-01-0123/2026",
-      role: "student"
-    },
-    {
-      id: "demo-stu-3",
-      email: "brian.mwangi@students.dkut.ac.ke",
-      admission_number: "C041-01-0089/2024",
-      role: "student"
-    }
-  ],
+  approved_students: DATA_SCIENCE_STUDENTS.map((s, idx) => ({
+    id: `seed-stu-${idx + 1}`,
+    email: isAdminAdmission(s.admission_number) ? ADMIN_EMAIL : "",
+    admission_number: s.admission_number,
+    full_name: s.full_name,
+    role: isAdminAdmission(s.admission_number) ? "admin" : "student"
+  })),
   usage_logs: [],
   lessons: [
     {
@@ -277,13 +266,19 @@ function parseStoredSession(raw) {
   }
   const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
   const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(parsed?.profile?.email);
-  const cleanFirstName = normalizeFirstName(parsed?.profile?.first_name);
+  const cleanFirstName = normalizeEnteredName(parsed?.profile?.first_name);
+  const seeded = findSeededStudent(cleanAdmission);
+  const cleanFullName =
+    String(parsed?.profile?.full_name || "").trim() ||
+    seeded?.full_name ||
+    cleanFirstName;
   return {
     user: { id: cleanAdmission, email: cleanEmail },
     profile: {
       id: cleanAdmission,
       email: cleanEmail,
       first_name: cleanFirstName,
+      full_name: cleanFullName,
       admission_number: cleanAdmission,
       role
     }
@@ -378,7 +373,7 @@ export async function recordInstalledAppOpenUsage(session = activePortalSession)
 
   const role = isAdminAdmission(cleanAdmission) ? "admin" : profile?.role || "student";
   const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(profile?.email);
-  const cleanFirstName = normalizeFirstName(profile?.first_name);
+  const cleanFirstName = normalizeEnteredName(profile?.first_name);
 
   if (supabase) {
     try {
@@ -436,13 +431,15 @@ export function demoQuickLogin(role = "student") {
       : demoState.approved_students.find((s) => !isAdminIdentity(s.email, s.admission_number));
 
   const resolvedRole = isAdminIdentity(user.email, user.admission_number) ? "admin" : "student";
-  const demoFirstName = resolvedRole === "admin" ? "Frankline" : "Jane";
+  const demoFullName = user.full_name || (resolvedRole === "admin" ? "Frankline Muyeku" : "Precious Waithira Jomo");
+  const demoFirstName = demoFullName.split(/\s+/)[0] || "Student";
   const nextSession = {
     user: { id: user.id, email: user.email },
     profile: {
       id: user.id,
       email: user.email,
       first_name: demoFirstName,
+      full_name: demoFullName,
       admission_number: user.admission_number,
       role: resolvedRole
     }
@@ -460,14 +457,14 @@ export function demoQuickLogin(role = "student") {
   return { role: resolvedRole, error: null };
 }
 
-export async function signInWithAdmission(admission, firstName = "") {
-  const cleanFirstName = normalizeFirstName(firstName);
+export async function signInWithAdmission(admission, enteredName = "") {
+  const cleanEnteredName = normalizeEnteredName(enteredName);
   const cleanAdmission = normalizeAdmissionNumber(admission);
 
-  if (!isValidFirstName(cleanFirstName)) {
+  if (!isValidEnteredName(cleanEnteredName)) {
     return {
       error: {
-        message: "Enter your first name (at least 2 letters)."
+        message: "Enter your first or second name (at least 2 letters)."
       }
     };
   }
@@ -480,39 +477,95 @@ export async function signInWithAdmission(admission, firstName = "") {
     };
   }
 
-  const role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
-  const cleanEmail = role === "admin" ? ADMIN_EMAIL : "";
+  let role = isAdminAdmission(cleanAdmission) ? "admin" : "student";
+  let cleanEmail = role === "admin" ? ADMIN_EMAIL : "";
+  let matchedFullName = "";
+
+  if (supabase) {
+    const { data, error: verifyError } = await supabase.rpc("verify_student_login", {
+      p_admission: cleanAdmission,
+      p_name: cleanEnteredName,
+      p_email: cleanEmail
+    });
+
+    if (!verifyError && data?.ok) {
+      role = data.role === "admin" && isAdminAdmission(cleanAdmission) ? "admin" : "student";
+      cleanEmail = data.email || cleanEmail;
+      matchedFullName = data.full_name || findSeededStudent(cleanAdmission)?.full_name || "";
+    } else if (verifyError) {
+      const msg = String(verifyError.message || "");
+      const missingRpc =
+        verifyError.code === "PGRST202" ||
+        verifyError.code === "42883" ||
+        /could not find the function|verify_student_login/i.test(msg);
+
+      if (!missingRpc) {
+        return { error: { message: msg || "Admission number and name do not match our Data Science list." } };
+      }
+
+      // Fallback when the SQL migration hasn't been applied yet: verify against the synced student list.
+      const localRecord = findSeededStudent(cleanAdmission);
+      if (!localRecord) {
+        return {
+          error: {
+            message: "This admission number is not on the approved Data Science student list."
+          }
+        };
+      }
+      if (!doesNameMatchStudentRecord(cleanEnteredName, localRecord.full_name)) {
+        return {
+          error: {
+            message: "The name entered does not match any name registered for this admission number."
+          }
+        };
+      }
+      matchedFullName = localRecord.full_name;
+
+      // Best-effort usage log via legacy RPC if present.
+      try {
+        await supabase.rpc("check_login_and_record_usage", {
+          p_email: cleanEmail,
+          p_admission: cleanAdmission,
+          p_first_name: cleanEnteredName
+        });
+      } catch {
+        // Ignore legacy logging errors.
+      }
+    }
+  } else {
+    const record = demoState.approved_students.find(
+      (s) => normalizeAdmissionNumber(s.admission_number) === cleanAdmission
+    );
+    if (!record) {
+      return {
+        error: {
+          message: "This admission number is not on the approved Data Science student list."
+        }
+      };
+    }
+    if (record.full_name && !doesNameMatchStudentRecord(cleanEnteredName, record.full_name)) {
+      return {
+        error: {
+          message: "The name entered does not match any name registered for this admission number."
+        }
+      };
+    }
+    matchedFullName = record.full_name || "";
+    cleanEmail = record.email || cleanEmail;
+    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", "Portal login", cleanEnteredName);
+  }
+
   const nextSession = {
     user: { id: cleanAdmission, email: cleanEmail },
     profile: {
       id: cleanAdmission,
       email: cleanEmail,
-      first_name: cleanFirstName,
+      first_name: cleanEnteredName,
+      full_name: matchedFullName || findSeededStudent(cleanAdmission)?.full_name || cleanEnteredName,
       admission_number: cleanAdmission,
       role
     }
   };
-
-  if (supabase) {
-    // Best-effort usage log in Supabase (never blocks direct format-validated sign-in).
-    try {
-      const { error: rpcError } = await supabase.rpc("check_login_and_record_usage", {
-        p_email: cleanEmail,
-        p_admission: cleanAdmission,
-        p_first_name: cleanFirstName
-      });
-      if (rpcError) {
-        await supabase.rpc("check_login_and_record_usage", {
-          p_email: cleanEmail,
-          p_admission: cleanAdmission
-        });
-      }
-    } catch {
-      // Ignore network/RPC errors so login always succeeds when format is valid.
-    }
-  } else {
-    pushDemoUsage(cleanEmail, cleanAdmission, role, "login", "Portal login", cleanFirstName);
-  }
 
   markAppOpenLoggedForWindow();
   notifyPortal(nextSession);
@@ -1395,10 +1448,12 @@ export async function insertApprovedStudents(entries) {
     });
   }
   for (const entry of entries) {
+    const entryEmail = normalizeEmail(entry.email);
+    const entryAdm = normalizeAdmissionNumber(entry.admission_number);
     const dup = demoState.approved_students.some(
       (s) =>
-        normalizeEmail(s.email) === normalizeEmail(entry.email) ||
-        normalizeAdmissionNumber(s.admission_number) === normalizeAdmissionNumber(entry.admission_number)
+        (entryEmail && normalizeEmail(s.email) === entryEmail) ||
+        normalizeAdmissionNumber(s.admission_number) === entryAdm
     );
     if (dup) {
       return { error: { message: `Duplicate email or admission number: ${entry.admission_number}` } };
@@ -1407,8 +1462,9 @@ export async function insertApprovedStudents(entries) {
   entries.forEach((entry, idx) => {
     demoState.approved_students.push({
       id: `demo-stu-${Date.now()}-${idx}`,
-      email: entry.email,
-      admission_number: entry.admission_number,
+      email: entry.email || "",
+      full_name: (entry.full_name || "").trim(),
+      admission_number: normalizeAdmissionNumber(entry.admission_number),
       role: isAdminIdentity(entry.email, entry.admission_number) ? "admin" : "student"
     });
   });

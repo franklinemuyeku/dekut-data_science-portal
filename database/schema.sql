@@ -8,11 +8,13 @@ create table if not exists public.approved_students (
   id uuid primary key default gen_random_uuid(),
   email text,
   admission_number text not null unique,
+  full_name text not null default '',
   created_at timestamptz not null default now()
 );
 
--- Allow admission-only rows (email is optional).
+-- Allow admission-only rows (email is optional) and ensure full_name exists on older schemas.
 alter table public.approved_students alter column email drop not null;
+alter table public.approved_students add column if not exists full_name text not null default '';
 alter table public.approved_students drop constraint if exists approved_students_email_key;
 drop index if exists public.approved_students_email_ci_idx;
 create unique index if not exists approved_students_email_ci_idx
@@ -42,10 +44,107 @@ begin
   end if;
 end $$;
 
--- Seed the single designated admin so they can always sign in immediately.
-insert into public.approved_students (email, admission_number)
-values ('frankline.muyeku26@students.dkut.ac.ke', 'C041-01-3658/2026')
-on conflict do nothing;
+-- Seed all 95 approved BSc Data Science & Analytics students (synced from DATA SCIENCE AND ANALYTICS STUDENT LIST.xlsx)
+insert into public.approved_students (email, admission_number, full_name)
+values
+  (null, 'C041-01-1433/2026', 'Precious Waithira Jomo'),
+  (null, 'C041-01-1434/2026', 'Mutuma Innocent Kibe'),
+  (null, 'C041-01-1435/2026', 'Irungu Victor Mwangi'),
+  (null, 'C041-01-1436/2026', 'Waithuki Teddy Mbatia'),
+  (null, 'C041-01-1437/2026', 'Micheni Keith Mutugi'),
+  (null, 'C041-01-1438/2026', 'Aisha Amida Bilal'),
+  (null, 'C041-01-1439/2026', 'Wandia Elizabeth'),
+  (null, 'C041-01-1440/2026', 'Watuha Muthoni Cecilia'),
+  (null, 'C041-01-1441/2026', 'Kiuma Mohamed Kihiu'),
+  (null, 'C041-01-1442/2026', 'Wanjima Jane Wangari'),
+  (null, 'C041-01-1443/2026', 'Gichinga Simon Gacau'),
+  (null, 'C041-01-1444/2026', 'Kamau Elijahblue Gichimu'),
+  (null, 'C041-01-1445/2026', 'Mwisa Bruno Wambua'),
+  (null, 'C041-01-1446/2026', 'Thuo Lawrence Stephen Maina'),
+  (null, 'C041-01-1447/2026', 'Wainaina Isaiah Watatua'),
+  (null, 'C041-01-1448/2026', 'Mbuthia Elijah Gichimu'),
+  (null, 'C041-01-1449/2026', 'Ngugi Leon Joe Njenga'),
+  (null, 'C041-01-1450/2026', 'Mwaniki Tracy Wanjiru'),
+  (null, 'C041-01-1451/2026', 'Wanjiru Joan Wairimu'),
+  (null, 'C041-01-1452/2026', 'Gitau Perish Wambui'),
+  (null, 'C041-01-1453/2026', 'Kamau Agnes Nyambura'),
+  (null, 'C041-01-1454/2026', 'Wambui Aston Mwangi'),
+  (null, 'C041-01-1455/2026', 'Koech Jean Jerono'),
+  (null, 'C041-01-1456/2026', 'Braithwaite Moses .A. Lumbasi'),
+  (null, 'C041-01-1457/2026', 'Kamau Edison Kenyatta'),
+  (null, 'C041-01-1458/2026', 'Mucangi Brian Telvin Karani'),
+  (null, 'C041-01-1459/2026', 'Gitau Clement Macharia'),
+  (null, 'C041-01-1460/2026', 'Mwiti Sharon Kendi'),
+  (null, 'C041-01-1461/2026', 'Muchiri Njoki Joy'),
+  (null, 'C041-01-1462/2026', 'Muiruri John Kiarie'),
+  (null, 'C041-01-1463/2026', 'Mwaniki Alice Wavinya'),
+  (null, 'C041-01-1464/2026', 'Ndaka Derrick Mutunga'),
+  (null, 'C041-01-1465/2026', 'Samuel Benard Mumo'),
+  (null, 'C041-01-1466/2026', 'Samuel Geoffrey Mwangi'),
+  (null, 'C041-01-1467/2026', 'Muli Cecilia Katheo'),
+  (null, 'C041-01-1468/2026', 'Kariha Peter Chege'),
+  (null, 'C041-01-1469/2026', 'Gitonga Ronald Muthomi'),
+  (null, 'C041-01-1470/2026', 'Mutwiri Uday Kithinji'),
+  (null, 'C041-01-1471/2026', 'Musembi Dennis Kyalo'),
+  (null, 'C041-01-1472/2026', 'Mbithi Brian Musau'),
+  (null, 'C041-01-1473/2026', 'Wang''ombe Elvis Gakuo'),
+  (null, 'C041-01-1474/2026', 'Lekisima Amazon Leruyan'),
+  (null, 'C041-01-1475/2026', 'Makumba Trevor Carson'),
+  (null, 'C041-01-1476/2026', 'Were Adrian Netia'),
+  (null, 'C041-01-1477/2026', 'Jesse Kiplimo'),
+  (null, 'C041-01-1478/2026', 'Morgan Kipchirchir Sawe'),
+  (null, 'C041-01-1479/2026', 'Tella Aluso Philice'),
+  (null, 'C041-01-1480/2026', 'Wafula Benjamin'),
+  (null, 'C041-01-1481/2026', 'Kariuki Faith Ngina'),
+  (null, 'C041-01-1482/2026', 'Nganga Samuel Njuguna'),
+  (null, 'C041-01-1483/2026', 'Goro Michael Gatei'),
+  (null, 'C041-01-1484/2026', 'Neema Audrey Susannah'),
+  (null, 'C041-01-1485/2026', 'Eugine Kiplimo'),
+  (null, 'C041-01-1486/2026', 'Japheth Iyesuni'),
+  (null, 'C041-01-1487/2026', 'Jessica Anne Angom'),
+  (null, 'C041-01-1488/2026', 'Cherono Beryl'),
+  (null, 'C041-01-1489/2026', 'Magdaline Chepkoech'),
+  (null, 'C041-01-1490/2026', 'Moses Antonio'),
+  (null, 'C041-01-1491/2026', 'Musyoki Martin Muli'),
+  (null, 'C041-01-1492/2026', 'Mwangi Franklin Waruiru'),
+  (null, 'C041-01-1493/2026', 'Ifedha Givens'),
+  (null, 'C041-01-1494/2026', 'Seth Kirui Kawon'),
+  (null, 'C041-01-1495/2026', 'Kipserem Jacob Kipkazi'),
+  (null, 'C041-01-1496/2026', 'Wanjiku Alex Irungu'),
+  (null, 'C041-01-1497/2026', 'Seleka Alvine Mauku'),
+  (null, 'C041-01-1498/2026', 'Xavier Wafula'),
+  (null, 'C041-01-1499/2026', 'Shisia Ernest Wangila'),
+  (null, 'C041-01-1500/2026', 'Karisa Moses Safari'),
+  (null, 'C041-01-1501/2026', 'Samuel Ambolwa Obiri'),
+  (null, 'C041-01-1502/2026', 'Anjela Chesino'),
+  (null, 'C041-01-1503/2026', 'Ryan Kiplimo Kipsanai'),
+  (null, 'C041-01-1504/2026', 'Mark Thomson Asuma Bengo'),
+  (null, 'C041-01-1505/2026', 'Rehema Rachel Mogire'),
+  (null, 'C041-01-1506/2026', 'Abigael Milele Achayo'),
+  (null, 'C041-01-1507/2026', 'Njenga David Wainaina'),
+  (null, 'C041-01-1508/2026', 'Nicole Sasha Ochieng'),
+  (null, 'C041-01-1509/2026', 'Ogato Abigail Kwamboka'),
+  (null, 'C041-01-1510/2026', 'Nancy Moraa Ogamba'),
+  (null, 'C041-01-1511/2026', 'Omollo John Philip'),
+  (null, 'C041-01-1512/2026', 'Abdirahim Shueb Noor'),
+  (null, 'C041-01-3383/2026', 'Dancan Wafula Juma'),
+  (null, 'C041-01-3588/2026', 'Otieno Larry Byrone'),
+  (null, 'C041-01-3642/2026', 'Muthoni Blessing Nyakio'),
+  ('frankline.muyeku26@students.dkut.ac.ke', 'C041-01-3658/2026', 'Frankline Muyeku'),
+  (null, 'C041-01-3666/2026', 'Kariuki Immanuel Paul Mbuthia'),
+  (null, 'C041-01-3757/2026', 'Kariuki Peter Mwaura'),
+  (null, 'C041-01-3764/2026', 'Magu Dorothy Wandia'),
+  (null, 'C041-01-3769/2026', 'Murage Augustine Gitiba'),
+  (null, 'C041-01-3778/2026', 'Nganga Dennis Muigai'),
+  (null, 'C041-01-3347/2026', 'Valentine Wanjiru Mburu'),
+  (null, 'C041-01-3845/2026', 'Pius Munene Mwai'),
+  (null, 'C041-01-3846/2026', 'Lordine Valentine Okello'),
+  (null, 'C041-01-0655/2026', 'Audrey Yego Cheptiony'),
+  (null, 'C041-01-0804/2026', 'Ashley Oguta'),
+  (null, 'C041-01-3631/2026', 'Stacy Muyaku')
+on conflict (admission_number) do update set
+  full_name = coalesce(nullif(trim(excluded.full_name), ''), public.approved_students.full_name),
+  email = coalesce(nullif(trim(excluded.email), ''), public.approved_students.email);
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -272,9 +371,56 @@ as $$
   );
 $$;
 
--- Validates admission number format on login and records usage for the admin to download.
--- Currently open to anyone with a valid C041-01-XXXX/YYYY admission number.
--- Once you import your CSV into approved_students, uncomment the allowlist check below to restrict access.
+-- Matches entered first/second/other name tokens against a student's registered full_name.
+create or replace function public.does_name_match_record(p_entered text, p_full_name text)
+returns boolean
+language plpgsql
+immutable
+as $$
+declare
+  record_tokens text[] := array[]::text[];
+  entered_tokens text[] := array[]::text[];
+  part text;
+  cleaned text;
+begin
+  if trim(coalesce(p_entered, '')) = '' or trim(coalesce(p_full_name, '')) = '' then
+    return false;
+  end if;
+
+  for part in
+    select unnest(regexp_split_to_array(lower(trim(p_full_name)), '[\s.,;]+'))
+  loop
+    cleaned := regexp_replace(regexp_replace(part, '[''’`-]', '', 'g'), '[^a-z]', '', 'g');
+    if length(cleaned) >= 2 then
+      record_tokens := array_append(record_tokens, cleaned);
+    end if;
+  end loop;
+
+  for part in
+    select unnest(regexp_split_to_array(lower(trim(p_entered)), '[\s.,;]+'))
+  loop
+    cleaned := regexp_replace(regexp_replace(part, '[''’`-]', '', 'g'), '[^a-z]', '', 'g');
+    if length(cleaned) >= 2 then
+      entered_tokens := array_append(entered_tokens, cleaned);
+    end if;
+  end loop;
+
+  if coalesce(array_length(entered_tokens, 1), 0) = 0 or coalesce(array_length(record_tokens, 1), 0) = 0 then
+    return false;
+  end if;
+
+  for part in select unnest(entered_tokens)
+  loop
+    if not (part = any(record_tokens)) then
+      return false;
+    end if;
+  end loop;
+
+  return true;
+end;
+$$;
+
+-- Validates admission number + registered name on login and records usage for the admin.
 drop function if exists public.check_login_and_record_usage(text, text);
 drop function if exists public.check_login_and_record_usage(text, text, text);
 create or replace function public.check_login_and_record_usage(
@@ -290,43 +436,126 @@ as $$
 declare
   clean_email text;
   clean_admission text;
-  clean_first_name text;
+  clean_entered_name text;
+  matched_full_name text;
+  matched_email text;
   user_role text;
 begin
   clean_email := lower(trim(coalesce(p_email, '')));
   clean_admission := upper(trim(coalesce(p_admission, '')));
-  clean_first_name := initcap(trim(coalesce(p_first_name, '')));
+  clean_entered_name := initcap(trim(regexp_replace(coalesce(p_first_name, ''), '\s+', ' ', 'g')));
 
   if clean_admission !~ '^C041-01-[0-9]{4}/[0-9]{4}$' then
     raise exception 'Admission number must match C041-01-XXXX/YYYY.';
   end if;
 
-  -- Uncomment this block once your student CSV has been imported into public.approved_students:
-  -- if not exists (
-  --   select 1 from public.approved_students s
-  --   where upper(trim(s.admission_number)) = clean_admission
-  -- ) then
-  --   raise exception 'This admission number is not on the approved Data Science student list.';
-  -- end if;
+  select trim(coalesce(s.full_name, '')), lower(trim(coalesce(s.email, '')))
+  into matched_full_name, matched_email
+  from public.approved_students s
+  where upper(trim(s.admission_number)) = clean_admission
+  limit 1;
+
+  if not found then
+    raise exception 'This admission number is not on the approved Data Science student list.';
+  end if;
+
+  if matched_full_name <> '' and not public.does_name_match_record(clean_entered_name, matched_full_name) then
+    raise exception 'The entered name does not match any name registered for this admission number.';
+  end if;
 
   if clean_admission = 'C041-01-3658/2026' then
     user_role := 'admin';
     if clean_email = '' then
-      clean_email := 'frankline.muyeku26@students.dkut.ac.ke';
+      clean_email := coalesce(nullif(matched_email, ''), 'frankline.muyeku26@students.dkut.ac.ke');
     end if;
   else
     user_role := 'student';
+    if clean_email = '' then
+      clean_email := matched_email;
+    end if;
   end if;
 
   insert into public.usage_logs (email, first_name, admission_number, role, event_type, details)
-  values (clean_email, clean_first_name, clean_admission, user_role, 'login', 'Portal login');
+  values (clean_email, clean_entered_name, clean_admission, user_role, 'login', 'Portal login');
 
   return true;
 end;
 $$;
 
+create or replace function public.verify_student_login(
+  p_admission text,
+  p_name text,
+  p_email text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_email text;
+  clean_admission text;
+  clean_entered_name text;
+  matched_full_name text;
+  matched_email text;
+  user_role text;
+begin
+  clean_email := lower(trim(coalesce(p_email, '')));
+  clean_admission := upper(trim(coalesce(p_admission, '')));
+  clean_entered_name := initcap(trim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')));
+
+  if clean_entered_name = '' then
+    raise exception 'Enter your first or second name.';
+  end if;
+
+  if clean_admission !~ '^C041-01-[0-9]{4}/[0-9]{4}$' then
+    raise exception 'Admission number must match C041-01-XXXX/YYYY.';
+  end if;
+
+  select trim(coalesce(s.full_name, '')), lower(trim(coalesce(s.email, '')))
+  into matched_full_name, matched_email
+  from public.approved_students s
+  where upper(trim(s.admission_number)) = clean_admission
+  limit 1;
+
+  if not found then
+    raise exception 'This admission number is not on the approved Data Science student list.';
+  end if;
+
+  if matched_full_name <> '' and not public.does_name_match_record(clean_entered_name, matched_full_name) then
+    raise exception 'The entered name does not match any name registered for this admission number.';
+  end if;
+
+  if clean_admission = 'C041-01-3658/2026' then
+    user_role := 'admin';
+    if clean_email = '' then
+      clean_email := coalesce(nullif(matched_email, ''), 'frankline.muyeku26@students.dkut.ac.ke');
+    end if;
+  else
+    user_role := 'student';
+    if clean_email = '' then
+      clean_email := matched_email;
+    end if;
+  end if;
+
+  insert into public.usage_logs (email, first_name, admission_number, role, event_type, details)
+  values (clean_email, clean_entered_name, clean_admission, user_role, 'login', 'Portal login');
+
+  return jsonb_build_object(
+    'ok', true,
+    'admission_number', clean_admission,
+    'full_name', matched_full_name,
+    'entered_name', clean_entered_name,
+    'email', clean_email,
+    'role', user_role
+  );
+end;
+$$;
+
 revoke all on function public.check_login_and_record_usage(text, text, text) from public;
 grant execute on function public.check_login_and_record_usage(text, text, text) to anon, authenticated;
+revoke all on function public.verify_student_login(text, text, text) from public;
+grant execute on function public.verify_student_login(text, text, text) to anon, authenticated;
 
 -- Ensures an authenticated, approved user has a profile row (handles accounts created before the trigger).
 create or replace function public.ensure_my_profile()
@@ -896,9 +1125,15 @@ begin
   if not public.is_designated_admin_credentials(p_email, p_admission) then
     raise exception 'Administrator privileges required.';
   end if;
-  insert into public.approved_students (email, admission_number)
-  select nullif(lower(trim(coalesce(x.email, ''))), ''), upper(trim(x.admission_number))
-  from jsonb_to_recordset(p_entries) as x(email text, admission_number text);
+  insert into public.approved_students (email, admission_number, full_name)
+  select
+    nullif(lower(trim(coalesce(x.email, ''))), ''),
+    upper(trim(x.admission_number)),
+    trim(regexp_replace(coalesce(x.full_name, ''), '\s+', ' ', 'g'))
+  from jsonb_to_recordset(p_entries) as x(email text, admission_number text, full_name text)
+  on conflict (admission_number) do update set
+    full_name = coalesce(nullif(trim(excluded.full_name), ''), public.approved_students.full_name),
+    email = coalesce(nullif(trim(excluded.email), ''), public.approved_students.email);
 end;
 $$;
 
