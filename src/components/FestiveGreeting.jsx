@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 const SNOW_SYMBOLS = ["❄", "❅", "❆", "❄", "✦", "•"];
 
 const SNOWFLAKES = Array.from({ length: 84 }, (_, i) => {
@@ -165,9 +167,76 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
   );
 }
 
+const NEW_BEGINNINGS_WISHES = [
+  "Wishing every DeKUT Data Science member clean datasets, sharp models & breakthrough wins in 2027!",
+  "New year, fresh notebooks, bold discoveries — here is to thriving together in 2027!",
+  "May 2027 bring clarity in every lecture, confidence in every CAT, and joy in every project!",
+  "Cheers to new beginnings, smarter pipelines, and an unforgettable 2027 Data Science journey!"
+];
+
+function getCelebrationState(now) {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const isDecember = month === 11;
+  const celebrationYear = isDecember ? year + 1 : year;
+  const targetMidnight = new Date(year + 1, 0, 1, 0, 0, 0).getTime();
+  const msLeft = Math.max(0, targetMidnight - now.getTime());
+
+  if (!isDecember || msLeft <= 0) {
+    return { celebrationYear, countingDown: false, countdownLabel: "" };
+  }
+
+  const totalSeconds = Math.floor(msLeft / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+
+  const countdownLabel =
+    days > 0
+      ? `${days}d ${pad(hours)}h ${pad(minutes)}m TO ${celebrationYear}`
+      : `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s TO ${celebrationYear}`;
+
+  return { celebrationYear, countingDown: true, countdownLabel };
+}
+
+function NewYearCountdownPill({ wishIndex, onCycleWish, onMidnightReached }) {
+  const [now, setNow] = useState(() => new Date());
+  const { celebrationYear, countingDown, countdownLabel } = getCelebrationState(now);
+
+  useEffect(() => {
+    if (!countingDown) {
+      onMidnightReached?.();
+      return undefined;
+    }
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, [countingDown, onMidnightReached]);
+
+  return (
+    <button
+      type="button"
+      className="festive-year-pill"
+      onClick={onCycleWish}
+      title={`Tap to cycle inspiring ${celebrationYear} Data Science wishes`}
+    >
+      {countingDown
+        ? `⏳ ${countdownLabel}`
+        : `🎉 HAPPY ${celebrationYear} · SPARK #${wishIndex + 1} ✨`}
+    </button>
+  );
+}
+
 export default function FestiveGreeting({ profile }) {
-  const newYear = new Date().getFullYear() + 1;
+  const [wishIndex, setWishIndex] = useState(0);
+  const [celebrationState, setCelebrationState] = useState(() => getCelebrationState(new Date()));
+  const { celebrationYear, countingDown } = celebrationState;
   const studentName = String(profile?.full_name || profile?.first_name || "").trim();
+  const activeWish = NEW_BEGINNINGS_WISHES[wishIndex % NEW_BEGINNINGS_WISHES.length].replace(
+    /2027/g,
+    String(celebrationYear)
+  );
 
   return (
     <>
@@ -267,17 +336,27 @@ export default function FestiveGreeting({ profile }) {
 
           <div className="festive-copy">
             <strong>
-              🎄 Merry Christmas &amp; Happy New Year {newYear}
-              {studentName ? `, ${studentName}` : ""}! 🎆✨
+              {countingDown
+                ? `🎄 Merry Christmas & Countdown to ${celebrationYear}`
+                : `🎆 Welcome to ${celebrationYear} — New Beginnings`}
+              {studentName ? `, ${studentName}` : ""}! ✨
             </strong>
-            <span>
-              Wishing every member of the DeKUT Data Science &amp; Analytics course joy, warmth, and brilliance in {newYear}.
-            </span>
+            <span>{activeWish}</span>
           </div>
 
-          <div className="festive-right-cluster" aria-hidden="true">
-            <span className="festive-year-pill">★ SEASON&apos;S GREETINGS {newYear} ★</span>
-            <div className="festive-banner-tree">
+          <div className="festive-right-cluster">
+            <NewYearCountdownPill
+              wishIndex={wishIndex}
+              onCycleWish={() =>
+                setWishIndex((prev) => (prev + 1) % NEW_BEGINNINGS_WISHES.length)
+              }
+              onMidnightReached={() =>
+                setCelebrationState((prev) =>
+                  prev.countingDown ? getCelebrationState(new Date()) : prev
+                )
+              }
+            />
+            <div className="festive-banner-tree" aria-hidden="true">
               <GlowingChristmasTree size="banner" withGifts={false} />
             </div>
           </div>

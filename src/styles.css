@@ -2593,9 +2593,17 @@ a.status-badge:hover {
     letter-spacing: 0.08em;
     color: #14532d;
     background: linear-gradient(135deg, #fef08a 0%, #eab308 100%);
-    padding: 5px 11px;
+    padding: 5px 12px;
     border-radius: 999px;
+    border: 1px solid rgba(254, 249, 195, 0.85);
+    cursor: pointer;
     white-space: nowrap;
+    transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.festive-year-pill:hover {
+    transform: translateY(-1px) scale(1.03);
+    filter: brightness(1.05);
 }
 
 .festive-garland-bar {
