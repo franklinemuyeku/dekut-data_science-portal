@@ -24,6 +24,7 @@ import {
 import { isAdminAdmission } from "./utils/validation";
 import Navbar from "./components/Navbar";
 import CampusBackground from "./components/CampusBackground";
+import FestiveGreeting from "./components/FestiveGreeting";
 import PortalChatbot from "./components/PortalChatbot";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Login from "./pages/Login";
@@ -152,6 +153,7 @@ export default function App() {
         </div>
       )}
       {isAuthenticated && <Navbar profile={profile} />}
+      <FestiveGreeting profile={profile} />
       {showInstallPromptBanner && (
         <div className="pwa-banner" role="region" aria-label="App installation and phone notifications">
           <span>
