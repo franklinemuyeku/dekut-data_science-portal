@@ -2271,27 +2271,27 @@ a.status-badge:hover {
 /* Lightweight shooting stars */
 .festive-shooting-star {
     position: fixed;
-    width: 96px;
+    width: 112px;
     height: 2px;
-    background: linear-gradient(90deg, transparent 0%, rgba(253, 224, 71, 0.85) 75%, #ffffff 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(253, 224, 71, 0.9) 75%, #ffffff 100%);
     border-radius: 999px;
     opacity: 0;
     will-change: transform, opacity;
-    transform: rotate(28deg) translate3d(-120px, 0, 0);
-    animation: festiveShootingStar 8s ease-in infinite;
+    transform: rotate(28deg) translate3d(-140px, 0, 0);
+    animation: festiveShootingStar 4.5s ease-in infinite;
 }
 
 @keyframes festiveShootingStar {
-    0%, 74% {
+    0%, 56% {
         opacity: 0;
-        transform: rotate(28deg) translate3d(-120px, 0, 0);
+        transform: rotate(28deg) translate3d(-140px, 0, 0);
     }
-    80% {
-        opacity: 0.9;
+    66% {
+        opacity: 0.95;
     }
-    94% {
+    90% {
         opacity: 0;
-        transform: rotate(28deg) translate3d(380px, 0, 0);
+        transform: rotate(28deg) translate3d(460px, 0, 0);
     }
     100% {
         opacity: 0;
@@ -2301,7 +2301,7 @@ a.status-badge:hover {
 .festive-flake {
     position: fixed;
     top: -32px;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
     user-select: none;
     will-change: transform, opacity;
     animation-name: festiveFall;
@@ -2318,14 +2318,14 @@ a.status-badge:hover {
         transform: translate3d(0, -10px, 0);
         opacity: 0;
     }
-    12% {
-        opacity: 0.88;
+    10% {
+        opacity: 0.92;
     }
-    88% {
-        opacity: 0.82;
+    90% {
+        opacity: 0.86;
     }
     100% {
-        transform: translate3d(24px, 105vh, 0);
+        transform: translate3d(78px, 106vh, 0);
         opacity: 0;
     }
 }

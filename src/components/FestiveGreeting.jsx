@@ -1,43 +1,23 @@
-const SNOWFLAKES = [
-  { left: "2%", delay: "0s", duration: "10.5s", size: "1rem", symbol: "❄", gold: false },
-  { left: "5%", delay: "3.2s", duration: "12.8s", size: "0.78rem", symbol: "❅", gold: false },
-  { left: "9%", delay: "1.4s", duration: "11.5s", size: "0.88rem", symbol: "✦", gold: true },
-  { left: "12%", delay: "4.6s", duration: "13.5s", size: "1.05rem", symbol: "❄", gold: false },
-  { left: "16%", delay: "2.4s", duration: "10.2s", size: "0.85rem", symbol: "✦", gold: true },
-  { left: "19%", delay: "0.5s", duration: "14s", size: "0.95rem", symbol: "❆", gold: false },
-  { left: "23%", delay: "5.1s", duration: "11.8s", size: "0.8rem", symbol: "✨", gold: true },
-  { left: "26%", delay: "1.1s", duration: "12.2s", size: "1.08rem", symbol: "❄", gold: false },
-  { left: "30%", delay: "3.9s", duration: "9.8s", size: "0.82rem", symbol: "❅", gold: false },
-  { left: "34%", delay: "2.1s", duration: "13.2s", size: "0.84rem", symbol: "✦", gold: true },
-  { left: "37%", delay: "3.8s", duration: "14.4s", size: "0.92rem", symbol: "❄", gold: false },
-  { left: "41%", delay: "0.9s", duration: "10.6s", size: "0.76rem", symbol: "❆", gold: false },
-  { left: "44%", delay: "4.9s", duration: "12.6s", size: "0.86rem", symbol: "✨", gold: true },
-  { left: "48%", delay: "0.6s", duration: "11.5s", size: "0.96rem", symbol: "❄", gold: false },
-  { left: "52%", delay: "2.8s", duration: "13.8s", size: "0.78rem", symbol: "❅", gold: false },
-  { left: "55%", delay: "1.7s", duration: "10.4s", size: "0.88rem", symbol: "✦", gold: true },
-  { left: "59%", delay: "3.1s", duration: "12.5s", size: "1.04rem", symbol: "❄", gold: false },
-  { left: "63%", delay: "5.4s", duration: "11.2s", size: "0.8rem", symbol: "❆", gold: false },
-  { left: "67%", delay: "0.3s", duration: "13.4s", size: "0.82rem", symbol: "✨", gold: true },
-  { left: "70%", delay: "1.9s", duration: "13.5s", size: "0.94rem", symbol: "❄", gold: false },
-  { left: "74%", delay: "4.4s", duration: "10.8s", size: "0.78rem", symbol: "❅", gold: false },
-  { left: "78%", delay: "2.6s", duration: "12.4s", size: "0.86rem", symbol: "✦", gold: true },
-  { left: "81%", delay: "4.2s", duration: "11.8s", size: "1.02rem", symbol: "❄", gold: false },
-  { left: "85%", delay: "0.8s", duration: "14.2s", size: "0.84rem", symbol: "❆", gold: false },
-  { left: "88%", delay: "3.5s", duration: "11.4s", size: "0.82rem", symbol: "✨", gold: true },
-  { left: "91%", delay: "1.5s", duration: "12.8s", size: "0.96rem", symbol: "❄", gold: false },
-  { left: "95%", delay: "4.8s", duration: "10.9s", size: "0.8rem", symbol: "❅", gold: false },
-  { left: "98%", delay: "2.2s", duration: "13.1s", size: "0.86rem", symbol: "✦", gold: true }
-];
+const SNOW_SYMBOLS = ["❄", "❅", "❆", "❄", "✦", "•"];
 
-const SHOOTING_STARS = [
-  { left: "6%", top: "7%", delay: "0.4s", duration: "6.5s" },
-  { left: "22%", top: "14%", delay: "3.1s", duration: "7.8s" },
-  { left: "38%", top: "5%", delay: "1.6s", duration: "7.2s" },
-  { left: "52%", top: "11%", delay: "4.9s", duration: "6.8s" },
-  { left: "68%", top: "6%", delay: "2.3s", duration: "7.5s" },
-  { left: "80%", top: "16%", delay: "5.7s", duration: "8.2s" },
-  { left: "90%", top: "8%", delay: "0.9s", duration: "7s" }
-];
+const SNOWFLAKES = Array.from({ length: 84 }, (_, i) => {
+  const symbol = SNOW_SYMBOLS[i % SNOW_SYMBOLS.length];
+  return {
+    left: `${((i * 17 + (i % 5) * 3) % 104) - 2}%`,
+    delay: `${-(((i * 0.73) % 9.2).toFixed(2))}s`,
+    duration: `${(4.8 + (i % 7) * 0.65).toFixed(2)}s`,
+    size: `${(0.68 + (i % 6) * 0.1).toFixed(2)}rem`,
+    symbol,
+    gold: symbol === "✦" || i % 9 === 0
+  };
+});
+
+const SHOOTING_STARS = Array.from({ length: 24 }, (_, i) => ({
+  left: `${(i * 19 + 3) % 94}%`,
+  top: `${2 + ((i * 13) % 54)}%`,
+  delay: `${-(((i * 0.61) % 5.2).toFixed(2))}s`,
+  duration: `${(3.6 + (i % 5) * 0.55).toFixed(2)}s`
+}));
 
 const CHRISTMAS_STARS = [
   { left: "4%", top: "16%", size: "0.9rem", delay: "0.2s", duration: "4.1s", symbol: "★", tone: "gold" },
