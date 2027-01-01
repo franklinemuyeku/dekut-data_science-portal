@@ -4,7 +4,9 @@ import {
   listAnnouncements,
   listAssignments,
   listExamAnnouncements,
-  listLessons
+  listLessons,
+  listMaterials,
+  listTimelinePosts
 } from "../services/portalApi";
 import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
@@ -17,25 +19,51 @@ import {
   getScheduleBriefing
 } from "../utils/validation";
 
+function getTimeGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export default function Dashboard({ profile }) {
   const [allLessons, setAllLessons] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [allAssignmentsCount, setAllAssignmentsCount] = useState(0);
   const [notices, setNotices] = useState([]);
   const [examNotices, setExamNotices] = useState([]);
+  const [materialsCount, setMaterialsCount] = useState(0);
+  const [timelineCount, setTimelineCount] = useState(0);
+  const [heroIndex, setHeroIndex] = useState(() => Math.floor(Math.random() * CAMPUS_PHOTOS.length));
   const [now, setNow] = useState(() => new Date());
 
   const loadDashboard = useCallback(() => {
     listLessons().then(({ data }) => setAllLessons(data || []));
-    listAssignments({ limit: 3 }).then(({ data }) => setAssignments(data || []));
+    listAssignments().then(({ data }) => {
+      const list = data || [];
+      setAllAssignmentsCount(
+        list.filter((a) => getAssignmentStatus(a, new Date()).label !== "Past due").length
+      );
+      setAssignments(list.slice(0, 3));
+    });
     listAnnouncements({ limit: 3 }).then(({ data }) => setNotices(data || []));
     listExamAnnouncements().then(({ data }) => setExamNotices(data || []));
+    listMaterials().then(({ data }) => setMaterialsCount((data || []).length));
+    listTimelinePosts().then(({ data }) => setTimelineCount((data || []).length));
   }, []);
 
   usePortalRefresh(loadDashboard);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(timer);
+    const photoTimer = setInterval(
+      () => setHeroIndex((prev) => (prev + 1) % CAMPUS_PHOTOS.length),
+      16000
+    );
+    return () => {
+      clearInterval(timer);
+      clearInterval(photoTimer);
+    };
   }, []);
 
   const briefing = useMemo(() => getScheduleBriefing(allLessons, now), [allLessons, now]);
@@ -51,7 +79,19 @@ export default function Dashboard({ profile }) {
   } = briefing;
 
   const featuredStatus = featuredLesson ? getLessonStatus(featuredLesson, now) : null;
-  const heroPhoto = CAMPUS_PHOTOS[0];
+  const heroPhoto = CAMPUS_PHOTOS[heroIndex] || CAMPUS_PHOTOS[0];
+  const timeGreeting = getTimeGreeting(now);
+  const formattedClock = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const formattedDate = now.toLocaleDateString("en", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  });
+  const upcomingExamsCount = useMemo(
+    () => examNotices.filter((ex) => getExamStatus(ex, now).label !== "Completed").length,
+    [examNotices, now]
+  );
   const fullStudentName =
     String(profile?.full_name || "").trim() ||
     findSeededStudent(profile?.admission_number)?.full_name ||
@@ -98,21 +138,37 @@ export default function Dashboard({ profile }) {
         }}
       >
         <div className="welcome-content">
-          <p className="eyebrow light">
-            {isWeekend
-              ? `${todayName.toUpperCase()} · MONDAY SCHEDULE PREVIEW`
-              : rolledOverToNextDay
-                ? `${todayName.toUpperCase()} CLASSES DONE · ${reminderDay.toUpperCase()} PREVIEW`
-                : `${todayName.toUpperCase()} · DAILY BRIEFING`}
-            {profile?.admission_number ? ` · ${profile.admission_number}` : ""}
-          </p>
-          <h1>Hi, {fullStudentName}</h1>
-          <p>{renderFeaturedLine()}</p>
-          {featuredStatus && (
-            <span className={`status-badge ${featuredStatus.tone} on-dark`}>
-              {featuredStatus.label}
+          <div className="welcome-meta-row">
+            <p className="eyebrow light" style={{ marginBottom: 0 }}>
+              {isWeekend
+                ? `${todayName.toUpperCase()} · MONDAY SCHEDULE PREVIEW`
+                : rolledOverToNextDay
+                  ? `${todayName.toUpperCase()} CLASSES DONE · ${reminderDay.toUpperCase()} PREVIEW`
+                  : `${todayName.toUpperCase()} · DAILY BRIEFING`}
+              {profile?.admission_number ? ` · ${profile.admission_number}` : ""}
+            </p>
+            <span className="welcome-clock-pill" title={heroPhoto.title}>
+              {formattedDate} · {formattedClock}
             </span>
-          )}
+          </div>
+          <h1>
+            {timeGreeting}, {fullStudentName}
+          </h1>
+          <p>{renderFeaturedLine()}</p>
+          <div className="welcome-badges">
+            {featuredStatus && (
+              <span className={`status-badge ${featuredStatus.tone} on-dark`}>
+                {featuredStatus.label}
+              </span>
+            )}
+            <span className="welcome-pulse-chip">
+              {allAssignmentsCount} {allAssignmentsCount === 1 ? "assignment" : "assignments"} active
+              {" · "}
+              {upcomingExamsCount} upcoming CATs/Exams
+              {" · "}
+              {materialsCount} {materialsCount === 1 ? "material" : "materials"}
+            </span>
+          </div>
         </div>
         <div className="welcome-day-box" aria-hidden="true">
           <span>{reminderDay.slice(0, 3).toUpperCase()}</span>
@@ -128,7 +184,7 @@ export default function Dashboard({ profile }) {
         </div>
       </div>
 
-      <div className="quick-grid">
+      <div className="quick-grid quick-grid-6">
         <Link className="quick-card" to="/timetable">
           <span className="quick-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -139,7 +195,7 @@ export default function Dashboard({ profile }) {
             </svg>
           </span>
           <b>Timetable</b>
-          <small>Monday–Friday schedule & PDF export</small>
+          <small>Mon–Fri schedule &amp; PDF export</small>
         </Link>
         <Link className="quick-card" to="/assignments">
           <span className="quick-icon" aria-hidden="true">
@@ -149,8 +205,18 @@ export default function Dashboard({ profile }) {
               <line x1="9" y1="15" x2="15" y2="15" />
             </svg>
           </span>
-          <b>Assignments</b>
-          <small>Deadlines, photos & PDF sheets</small>
+          <b>Assignments ({allAssignmentsCount})</b>
+          <small>Deadlines, photos &amp; PDF sheets</small>
+        </Link>
+        <Link className="quick-card" to="/exams">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <polyline points="12 7 12 12 15 14" />
+            </svg>
+          </span>
+          <b>CATs &amp; Exams ({upcomingExamsCount})</b>
+          <small>Assessment dates, times &amp; venues</small>
         </Link>
         <Link className="quick-card" to="/materials">
           <span className="quick-icon" aria-hidden="true">
@@ -158,8 +224,20 @@ export default function Dashboard({ profile }) {
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
             </svg>
           </span>
-          <b>Materials</b>
-          <small>Unit folders, slides & datasets</small>
+          <b>Materials ({materialsCount})</b>
+          <small>Unit folders, previews &amp; ZIPs</small>
+        </Link>
+        <Link className="quick-card" to="/timeline">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 12h16" />
+              <circle cx="7" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="17" cy="12" r="2" />
+            </svg>
+          </span>
+          <b>Class Timeline ({timelineCount})</b>
+          <small>Notes, study links &amp; media share</small>
         </Link>
         <Link className="quick-card" to="/feedback">
           <span className="quick-icon" aria-hidden="true">
@@ -168,7 +246,7 @@ export default function Dashboard({ profile }) {
             </svg>
           </span>
           <b>Write to Admin</b>
-          <small>Send reviews & schedule requests</small>
+          <small>Reviews &amp; schedule updates</small>
         </Link>
       </div>
 

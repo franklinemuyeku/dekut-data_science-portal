@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import DocumentPreviewModal from "../components/DocumentPreviewModal";
 import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { downloadAssignmentFile, listAssignments } from "../services/portalApi";
@@ -6,9 +6,11 @@ import { getAssignmentStatus, isImageFileName } from "../utils/validation";
 
 export default function Assignments({ profile }) {
   const [items, setItems] = useState([]);
+  const [filterMode, setFilterMode] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [previewItem, setPreviewItem] = useState(null);
+  const [now, setNow] = useState(() => new Date());
 
   const loadAssignments = useCallback(() => {
     listAssignments().then(({ data, error }) => {
@@ -19,6 +21,31 @@ export default function Assignments({ profile }) {
   }, []);
 
   usePortalRefresh(loadAssignments);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const counts = useMemo(() => {
+    let active = 0;
+    let past = 0;
+    for (const a of items) {
+      if (getAssignmentStatus(a, now).label === "Past due") past += 1;
+      else active += 1;
+    }
+    return { all: items.length, active, past };
+  }, [items, now]);
+
+  const visibleItems = useMemo(() => {
+    if (filterMode === "ACTIVE") {
+      return items.filter((a) => getAssignmentStatus(a, now).label !== "Past due");
+    }
+    if (filterMode === "PAST") {
+      return items.filter((a) => getAssignmentStatus(a, now).label === "Past due");
+    }
+    return items;
+  }, [items, filterMode, now]);
 
   async function handleDownload(item) {
     setErrorMsg("");
@@ -38,9 +65,35 @@ export default function Assignments({ profile }) {
 
       {errorMsg && <p className="error">{errorMsg}</p>}
 
+      {!loading && items.length > 0 && (
+        <div className="pill-tabs" style={{ marginBottom: "18px" }}>
+          <button
+            type="button"
+            className={`pill ${filterMode === "ALL" ? "active" : ""}`}
+            onClick={() => setFilterMode("ALL")}
+          >
+            All ({counts.all})
+          </button>
+          <button
+            type="button"
+            className={`pill ${filterMode === "ACTIVE" ? "active" : ""}`}
+            onClick={() => setFilterMode("ACTIVE")}
+          >
+            Upcoming &amp; Due ({counts.active})
+          </button>
+          <button
+            type="button"
+            className={`pill ${filterMode === "PAST" ? "active" : ""}`}
+            onClick={() => setFilterMode("PAST")}
+          >
+            Past Due ({counts.past})
+          </button>
+        </div>
+      )}
+
       <div className="assignment-list">
-        {items.map((a) => {
-          const status = getAssignmentStatus(a);
+        {visibleItems.map((a) => {
+          const status = getAssignmentStatus(a, now);
           const hasPhoto = Boolean(a.file_name && isImageFileName(a.file_name) && a.signed_url);
           return (
             <article className="panel" key={a.id}>
@@ -113,9 +166,13 @@ export default function Assignments({ profile }) {
           </section>
         )}
 
-        {!loading && !errorMsg && items.length === 0 && (
+        {!loading && !errorMsg && visibleItems.length === 0 && (
           <section className="panel">
-            <p className="muted">No assignments have been posted yet.</p>
+            <p className="muted">
+              {items.length === 0
+                ? "No assignments have been posted yet."
+                : "No assignments match this filter."}
+            </p>
           </section>
         )}
       </div>

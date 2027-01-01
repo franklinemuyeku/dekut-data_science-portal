@@ -364,6 +364,43 @@ p {
     font-size: 0.94rem;
 }
 
+.welcome-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.welcome-clock-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #fde047;
+    background: rgba(13, 46, 25, 0.7);
+    border: 1px solid rgba(253, 224, 71, 0.35);
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+
+.welcome-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.welcome-pulse-chip {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #ecfdf5;
+    background: rgba(13, 46, 25, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+
 .welcome-day-box {
     flex-shrink: 0;
     min-width: 96px;
@@ -420,6 +457,10 @@ p {
     grid-template-columns: repeat(4, 1fr);
     gap: 14px;
     margin-bottom: 22px;
+}
+
+.quick-grid.quick-grid-6 {
+    grid-template-columns: repeat(3, 1fr);
 }
 
 .quick-card {
@@ -1240,7 +1281,8 @@ code {
 
 @media (max-width: 860px) {
     .stats-row,
-    .quick-grid {
+    .quick-grid,
+    .quick-grid.quick-grid-6 {
         grid-template-columns: repeat(2, 1fr);
     }
 }
@@ -1280,6 +1322,7 @@ code {
     }
 
     .quick-grid,
+    .quick-grid.quick-grid-6,
     .unit-grid {
         grid-template-columns: 1fr;
     }

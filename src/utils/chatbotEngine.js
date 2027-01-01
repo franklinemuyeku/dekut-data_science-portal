@@ -94,8 +94,29 @@ const PORTAL_HOWTO_KB = [
     patterns: [/\b(how to login|how to sign in|admission format|admission number format)\b/],
     keywords: ["admission", "login", "sign in", "c041", "format", "account"],
     reply:
-      "Students sign in using their First Name and Data Science admission number in the format C041-01-XXXX/YYYY (any intake year, e.g. C041-01-0123/2026).",
+      "Students sign in using either their first or second name (matched against the official DeKUT Data Science student list) and their admission number in the format C041-01-XXXX/YYYY.",
     actions: []
+  },
+  {
+    patterns: [/\b(timeline|group post|share photo|share media|share link|class timeline)\b/],
+    keywords: ["timeline", "share photo", "share link", "group timeline", "post"],
+    reply:
+      "You can share notes, study links, photos, videos, and files on the Class Timeline (accessible on the Dashboard or the Timeline tab). Only the portal admin can delete posted items.",
+    actions: [{ label: "Open Timeline", to: "/timeline" }]
+  },
+  {
+    patterns: [/\b(zip|download all|bundle|whole unit)\b/],
+    keywords: ["zip", "download all", "bundle", "whole unit"],
+    reply:
+      "To download all materials for an entire unit at once, open Materials and click 'Download All (ZIP)' on any unit card or inside the unit view.",
+    actions: [{ label: "Open Materials", to: "/materials" }]
+  },
+  {
+    patterns: [/\b(apk|android app|install app|download app|dark mode|theme)\b/],
+    keywords: ["apk", "android", "install app", "dark mode", "theme"],
+    reply:
+      "You can switch between Light and Dark mode using the theme toggle at the top navigation bar, or install the portal / download the Android APK from the Download APK page.",
+    actions: [{ label: "Open APK Download", to: "/download" }]
   }
 ];
 
@@ -381,8 +402,9 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
 
   if (/^(who\s+am\s+i|my\s+(profile|details|admission|account))\b/.test(lower)) {
     if (profile?.admission_number) {
+      const displayName = profile.full_name || profile.first_name || "Student";
       return {
-        text: `You are signed in as ${profile.first_name || "Student"} (${profile.admission_number}) with ${profile.role || "student"} access.`,
+        text: `You are signed in as ${displayName} (${profile.admission_number}) with ${profile.role || "student"} access.`,
         actions: []
       };
     }
@@ -448,6 +470,7 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
   const assignments = context.assignments || [];
   const announcements = context.announcements || [];
   const examAnnouncements = context.examAnnouncements || [];
+  const timelinePosts = context.timelinePosts || [];
   const tokens = tokenize(query);
 
   // 2. Check portal how-to & system/developer KB first
@@ -472,6 +495,28 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
         actions: earlyGeneral.entry.actions || []
       };
     }
+  }
+
+  // 2d. Class Timeline recent posts intent
+  if (
+    /\b(timeline|recent\s+posts?|latest\s+posts?|what'?s\s+on\s+timeline)\b/.test(lower) &&
+    !/\bhow\b/.test(lower)
+  ) {
+    if (timelinePosts.length === 0) {
+      return {
+        text: "There are no Class Timeline posts yet. Open the Class Timeline to share notes, links, photos, or files!",
+        actions: [{ label: "Open Timeline", to: "/timeline" }]
+      };
+    }
+    const latest = timelinePosts.slice(0, 4).map((p) => {
+      const preview = String(p.body || "").trim().slice(0, 80);
+      const extraTag = p.media_name ? ` [${p.media_name}]` : p.link_url ? ` [Link]` : "";
+      return `• ${p.author_name || "Member"}: ${preview || "Shared media"}${extraTag}`;
+    });
+    return {
+      text: `Latest Class Timeline activity (${timelinePosts.length}):\n${latest.join("\n")}`,
+      actions: [{ label: "Open Timeline", to: "/timeline" }]
+    };
   }
 
   // 2b. CATs & Exams special announcements intent

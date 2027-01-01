@@ -6,6 +6,7 @@ import {
   listExamAnnouncements,
   listLessons,
   listMaterials,
+  listTimelinePosts,
   listUnits
 } from "../services/portalApi";
 import { answerStudentQuestion } from "../utils/chatbotEngine";
@@ -30,13 +31,15 @@ export default function PortalChatbot({ profile }) {
     materials: [],
     assignments: [],
     announcements: [],
-    examAnnouncements: []
+    examAnnouncements: [],
+    timelinePosts: []
   });
+  const displayName = String(profile?.full_name || profile?.first_name || "").trim();
   const [messages, setMessages] = useState(() => [
     {
       id: "bot-welcome",
       sender: "bot",
-      text: `Hello${profile?.first_name ? ` ${profile.first_name}` : ""}! Ask me about CATs & Exams, general notices, assignments, course materials, class times, or general Data Science topics.`,
+      text: `Hello${displayName ? ` ${displayName}` : ""}! Ask me about CATs & Exams, general notices, assignments, course materials, Class Timeline, class times, or Data Science topics.`,
       actions: []
     }
   ]);
@@ -57,14 +60,15 @@ export default function PortalChatbot({ profile }) {
 
   const refreshContext = useCallback(async () => {
     setLoadingData(true);
-    const [lessonsRes, unitsRes, materialsRes, assignmentsRes, noticesRes, examRes] =
+    const [lessonsRes, unitsRes, materialsRes, assignmentsRes, noticesRes, examRes, timelineRes] =
       await Promise.all([
         listLessons(),
         listUnits(),
         listMaterials(),
         listAssignments(),
         listAnnouncements(),
-        listExamAnnouncements()
+        listExamAnnouncements(),
+        listTimelinePosts({ limit: 10 })
       ]);
     const nextCtx = {
       lessons: lessonsRes.data || [],
@@ -72,7 +76,8 @@ export default function PortalChatbot({ profile }) {
       materials: materialsRes.data || [],
       assignments: assignmentsRes.data || [],
       announcements: noticesRes.data || [],
-      examAnnouncements: examRes.data || []
+      examAnnouncements: examRes.data || [],
+      timelinePosts: timelineRes.data || []
     };
     setPortalContext(nextCtx);
     setLoadingData(false);
