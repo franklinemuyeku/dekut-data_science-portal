@@ -1,5 +1,6 @@
 import { supabase } from "../supabase";
 import { DATA_SCIENCE_STUDENTS, findSeededStudent } from "../utils/studentRoster";
+import { DEFAULT_FESTIVE_SETTINGS } from "../utils/holidays";
 import { createZipBlob } from "../utils/zipDownload";
 import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
@@ -1784,4 +1785,104 @@ export async function removeTimelinePost(post) {
   }
   demoState.timeline_posts = (demoState.timeline_posts || []).filter((p) => p.id !== post.id);
   return { error: null };
+}
+
+const FESTIVE_SETTINGS_KEY = "dsa_portal_festive_settings_v1";
+const FESTIVE_SETTING_DB_KEY = "festive_holiday";
+const festiveListeners = new Set();
+
+function normalizeFestiveSettings(raw) {
+  return {
+    enabled: raw?.enabled !== undefined ? Boolean(raw.enabled) : DEFAULT_FESTIVE_SETTINGS.enabled,
+    holidayKey: String(raw?.holidayKey || DEFAULT_FESTIVE_SETTINGS.holidayKey),
+    popupsEnabled:
+      raw?.popupsEnabled !== undefined
+        ? Boolean(raw.popupsEnabled)
+        : DEFAULT_FESTIVE_SETTINGS.popupsEnabled
+  };
+}
+
+function readCachedFestiveSettings() {
+  if (typeof window === "undefined") return { ...DEFAULT_FESTIVE_SETTINGS };
+  try {
+    const raw = window.localStorage?.getItem(FESTIVE_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_FESTIVE_SETTINGS };
+    return normalizeFestiveSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_FESTIVE_SETTINGS };
+  }
+}
+
+function writeCachedFestiveSettings(settings) {
+  const clean = normalizeFestiveSettings(settings);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage?.setItem(FESTIVE_SETTINGS_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+  festiveListeners.forEach((fn) => fn(clean));
+  return clean;
+}
+
+export function getCachedFestiveSettings() {
+  return readCachedFestiveSettings();
+}
+
+export function subscribeFestiveSettings(listener) {
+  festiveListeners.add(listener);
+  listener(readCachedFestiveSettings());
+  return () => festiveListeners.delete(listener);
+}
+
+export async function fetchFestiveSettings() {
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc("portal_get_setting", {
+        p_key: FESTIVE_SETTING_DB_KEY
+      });
+      if (!error && data && typeof data === "object") {
+        const clean = writeCachedFestiveSettings(data);
+        return { data: clean, error: null };
+      }
+    } catch {
+      // Fall back cleanly to cached local settings if SQL migration isn't run yet.
+    }
+  }
+  return { data: readCachedFestiveSettings(), error: null };
+}
+
+export async function updateFestiveSettings(nextSettings) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: null, error: authError };
+
+  const clean = writeCachedFestiveSettings(nextSettings);
+
+  if (supabase) {
+    const { data, error } = await supabase.rpc("admin_set_setting", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_key: FESTIVE_SETTING_DB_KEY,
+      p_value: clean
+    });
+    if (error) {
+      const msg = String(error.message || "");
+      const missingRpc =
+        error.code === "PGRST202" ||
+        error.code === "42883" ||
+        /portal_settings|admin_set_setting/i.test(msg);
+      if (missingRpc) {
+        return {
+          data: clean,
+          localOnly: true,
+          error: null
+        };
+      }
+      return { data: clean, error };
+    }
+    return { data: writeCachedFestiveSettings(data || clean), error: null };
+  }
+
+  return { data: clean, error: null };
 }

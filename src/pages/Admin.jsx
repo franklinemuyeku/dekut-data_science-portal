@@ -9,6 +9,8 @@ import {
   createUnit,
   deleteStudentReview,
   deleteUsageLog,
+  fetchFestiveSettings,
+  getCachedFestiveSettings,
   getPushSubscriberCount,
   listAnnouncements,
   listApprovedStudents,
@@ -30,10 +32,16 @@ import {
   removeUnit,
   runScheduledPushNow,
   testAdminPushBroadcast,
+  updateFestiveSettings,
   updateLesson,
   updateMaterialItem,
   uploadMaterialItem
 } from "../services/portalApi";
+import {
+  HOLIDAY_SELECT_OPTIONS,
+  HOLIDAY_THEMES,
+  resolveActiveHoliday
+} from "../utils/holidays";
 import {
   getInstallAndAlertState,
   subscribeInstallAndAlertState
@@ -101,6 +109,8 @@ export default function Admin() {
   const [status, setStatus] = useState(null);
   const [usageStatus, setUsageStatus] = useState(null);
   const [pushTestStatus, setPushTestStatus] = useState(null);
+  const [festiveSettings, setFestiveSettings] = useState(() => getCachedFestiveSettings());
+  const [festiveStatus, setFestiveStatus] = useState(null);
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [busy, setBusy] = useState("");
 
@@ -128,7 +138,8 @@ export default function Admin() {
       reviewsRes,
       studentsRes,
       usageRes,
-      pushRes
+      pushRes,
+      festiveRes
     ] = await Promise.all([
       listLessons(),
       listUnits(),
@@ -140,7 +151,8 @@ export default function Admin() {
       listStudentReviews(),
       listApprovedStudents(),
       listUsageLogs(),
-      getPushSubscriberCount()
+      getPushSubscriberCount(),
+      fetchFestiveSettings()
     ]);
     setLessons(lessonsRes.data || []);
     setUnits(unitsRes.data || []);
@@ -153,6 +165,9 @@ export default function Admin() {
     setStudentCount((studentsRes.data || []).length);
     setPushDevices(pushRes.data || 0);
     setUsageLogs(usageRes.data || []);
+    if (festiveRes?.data) {
+      setFestiveSettings(festiveRes.data);
+    }
 
     const firstError =
       lessonsRes.error ||
@@ -194,6 +209,29 @@ export default function Admin() {
       });
     }
     await loadAll({ preserveSuccess: true });
+  }
+
+  async function saveFestiveControl(nextPartial) {
+    const nextConfig = { ...festiveSettings, ...nextPartial };
+    setFestiveSettings(nextConfig);
+    setFestiveStatus(null);
+    setBusy("festive");
+    const { data, localOnly, error } = await updateFestiveSettings(nextConfig);
+    setBusy("");
+    if (error) {
+      setFestiveStatus({ type: "error", text: error.message });
+    } else {
+      if (data) setFestiveSettings(data);
+      const activePreview = resolveActiveHoliday(data || nextConfig, new Date());
+      setFestiveStatus({
+        type: "success",
+        text: !nextConfig.enabled
+          ? "Holiday visuals & festive greetings turned OFF across the portal."
+          : `${activePreview?.label || "Holiday"} visuals turned ON${
+              nextConfig.popupsEnabled ? " with playful pop-up jokes" : " (pop-ups muted)"
+            }.${localOnly ? " Run the short SQL update to sync globally for all students." : ""}`
+      });
+    }
   }
 
   async function handleRunScheduledPush() {
@@ -585,6 +623,84 @@ export default function Admin() {
       </div>
 
       {status && <p className={status.type}>{status.text}</p>}
+
+      <section className="panel table-panel" style={{ marginTop: "16px" }}>
+        <div className="panel-title">
+          <div>
+            <p className="eyebrow" style={{ marginBottom: "4px" }}>
+              PORTAL CELEBRATIONS &amp; KENYA HOLIDAYS
+            </p>
+            <h2>Holiday Visuals &amp; Pop-up Jokes Control</h2>
+            <small className="muted">
+              Toggle festive visuals ON or OFF, switch between Christmas, New Year, Valentine&apos;s Day, Easter, Madaraka Day, Mashujaa Day, Jamhuri Day, Labour Day &amp; Eid, and control playful pop-ups.
+            </small>
+          </div>
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className={`button small ${festiveSettings.enabled ? "" : "button-outline"}`}
+              disabled={busy === "festive"}
+              onClick={() => saveFestiveControl({ enabled: !festiveSettings.enabled })}
+            >
+              {festiveSettings.enabled ? "✨ Effects: ON (Click to Turn OFF)" : "Effects: OFF (Click to Turn ON)"}
+            </button>
+            <button
+              type="button"
+              className={`button small ${festiveSettings.popupsEnabled ? "button-outline" : "button-outline"}`}
+              disabled={busy === "festive" || !festiveSettings.enabled}
+              onClick={() => saveFestiveControl({ popupsEnabled: !festiveSettings.popupsEnabled })}
+            >
+              {festiveSettings.popupsEnabled ? "😂 Pop-up Jokes: ON" : "Pop-up Jokes: OFF"}
+            </button>
+          </div>
+        </div>
+
+        <div className="holiday-admin-row">
+          <div style={{ flex: "1 1 260px" }}>
+            <label htmlFor="holiday-picker" style={{ marginTop: "8px" }}>
+              Select active holiday theme
+            </label>
+            <select
+              id="holiday-picker"
+              value={festiveSettings.holidayKey}
+              disabled={busy === "festive"}
+              onChange={(e) =>
+                saveFestiveControl({ holidayKey: e.target.value, enabled: true })
+              }
+            >
+              {HOLIDAY_SELECT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="holiday-quick-pills" aria-label="Quick holiday toggles">
+            {HOLIDAY_SELECT_OPTIONS.slice(0, 10).map((opt) => {
+              const info = HOLIDAY_THEMES[opt.id];
+              const isSelected = festiveSettings.enabled && festiveSettings.holidayKey === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`pill ${isSelected ? "active" : ""}`}
+                  disabled={busy === "festive"}
+                  onClick={() => saveFestiveControl({ enabled: true, holidayKey: opt.id })}
+                >
+                  {info?.emoji} {info?.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {festiveStatus && (
+          <p className={festiveStatus.type} style={{ marginTop: "10px", marginBottom: 0 }}>
+            {festiveStatus.text}
+          </p>
+        )}
+      </section>
 
       <section className="panel table-panel" style={{ marginTop: "16px" }}>
         <div className="panel-title">

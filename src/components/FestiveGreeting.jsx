@@ -1,25 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  fetchFestiveSettings,
+  getCachedFestiveSettings,
+  subscribeFestiveSettings
+} from "../services/portalApi";
+import { HOLIDAY_THEMES, resolveActiveHoliday } from "../utils/holidays";
 
-const SNOW_SYMBOLS = ["❄", "❅", "❆", "❄", "✦", "•"];
+const LIGHT_BULBS = Array.from({ length: 16 }, (_, i) => i);
 
-const SNOWFLAKES = Array.from({ length: 84 }, (_, i) => {
-  const symbol = SNOW_SYMBOLS[i % SNOW_SYMBOLS.length];
-  return {
-    left: `${((i * 17 + (i % 5) * 3) % 104) - 2}%`,
-    delay: `${-(((i * 0.73) % 9.2).toFixed(2))}s`,
-    duration: `${(4.8 + (i % 7) * 0.65).toFixed(2)}s`,
-    size: `${(0.68 + (i % 6) * 0.1).toFixed(2)}rem`,
-    symbol,
-    gold: symbol === "✦" || i % 9 === 0
-  };
-});
+const TREE_ORNAMENTS = [
+  { cx: 50, cy: 36, r: 3.1, tone: 0, delay: "0s" },
+  { cx: 41, cy: 48, r: 3.2, tone: 1, delay: "0.3s" },
+  { cx: 59, cy: 49, r: 3.2, tone: 2, delay: "0.6s" },
+  { cx: 34, cy: 65, r: 3.4, tone: 3, delay: "0.9s" },
+  { cx: 48, cy: 62, r: 3.5, tone: 0, delay: "0.45s" },
+  { cx: 65, cy: 66, r: 3.4, tone: 1, delay: "1.1s" },
+  { cx: 28, cy: 84, r: 3.7, tone: 2, delay: "0.2s" },
+  { cx: 43, cy: 81, r: 3.6, tone: 1, delay: "0.75s" },
+  { cx: 57, cy: 85, r: 3.6, tone: 3, delay: "0.5s" },
+  { cx: 72, cy: 83, r: 3.7, tone: 0, delay: "0.95s" }
+];
 
-const SHOOTING_STARS = Array.from({ length: 24 }, (_, i) => ({
-  left: `${(i * 19 + 3) % 94}%`,
-  top: `${2 + ((i * 13) % 54)}%`,
-  delay: `${-(((i * 0.61) % 5.2).toFixed(2))}s`,
-  duration: `${(3.6 + (i % 5) * 0.55).toFixed(2)}s`
-}));
+const FIREWORK_BURSTS = [
+  { left: "12%", top: "24%", delay: "0.2s", color: "gold" },
+  { left: "86%", top: "22%", delay: "2.2s", color: "emerald" }
+];
 
 const CHRISTMAS_STARS = [
   { left: "4%", top: "16%", size: "0.9rem", delay: "0.2s", duration: "4.1s", symbol: "★", tone: "gold" },
@@ -37,37 +42,7 @@ const CHRISTMAS_STARS = [
   { left: "77%", top: "46%", size: "0.84rem", delay: "1.1s", duration: "4.2s", symbol: "✦", tone: "gold" },
   { left: "83%", top: "82%", size: "0.72rem", delay: "3.6s", duration: "4.8s", symbol: "✧", tone: "ice" },
   { left: "89%", top: "28%", size: "0.94rem", delay: "0.7s", duration: "3.6s", symbol: "★", tone: "gold" },
-  { left: "93%", top: "54%", size: "0.78rem", delay: "2.4s", duration: "5.2s", symbol: "✶", tone: "emerald" },
-  { left: "96%", top: "36%", size: "0.82rem", delay: "4.8s", duration: "4.5s", symbol: "✦", tone: "gold" },
-  { left: "8%", top: "88%", size: "0.8rem", delay: "1.6s", duration: "4.6s", symbol: "★", tone: "gold" }
-];
-
-const FIREWORK_BURSTS = [
-  { left: "12%", top: "24%", delay: "0.2s", color: "gold" },
-  { left: "86%", top: "22%", delay: "2.2s", color: "emerald" }
-];
-
-const LIGHT_BULBS = Array.from({ length: 16 }, (_, i) => i);
-const HANGING_ORNAMENTS = [
-  { icon: "🎄", tone: "green" },
-  { icon: "★", tone: "gold" },
-  { icon: "🎁", tone: "red" },
-  { icon: "❄", tone: "ice" },
-  { icon: "🔔", tone: "gold" },
-  { icon: "✨", tone: "gold" }
-];
-
-const TREE_ORNAMENTS = [
-  { cx: 50, cy: 36, r: 3.1, tone: 0, delay: "0s" },
-  { cx: 41, cy: 48, r: 3.2, tone: 1, delay: "0.3s" },
-  { cx: 59, cy: 49, r: 3.2, tone: 2, delay: "0.6s" },
-  { cx: 34, cy: 65, r: 3.4, tone: 3, delay: "0.9s" },
-  { cx: 48, cy: 62, r: 3.5, tone: 0, delay: "0.45s" },
-  { cx: 65, cy: 66, r: 3.4, tone: 1, delay: "1.1s" },
-  { cx: 28, cy: 84, r: 3.7, tone: 2, delay: "0.2s" },
-  { cx: 43, cy: 81, r: 3.6, tone: 1, delay: "0.75s" },
-  { cx: 57, cy: 85, r: 3.6, tone: 3, delay: "0.5s" },
-  { cx: 72, cy: 83, r: 3.7, tone: 0, delay: "0.95s" }
+  { left: "93%", top: "54%", size: "0.78rem", delay: "2.4s", duration: "5.2s", symbol: "✶", tone: "emerald" }
 ];
 
 function GlowingChristmasTree({ size = "corner", withGifts = true }) {
@@ -78,10 +53,8 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
       fill="none"
       aria-hidden="true"
     >
-      {/* Pre-baked soft warm radial glow (zero CPU blur filter) */}
       <ellipse cx="50" cy="68" rx="44" ry="48" className="tree-aura" />
 
-      {/* Top glowing golden star + flare */}
       <g className="tree-star-group">
         <circle cx="50" cy="14" r="11" className="tree-star-halo" />
         <line x1="35" y1="14" x2="65" y2="14" className="tree-star-flare" />
@@ -95,7 +68,6 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
         />
       </g>
 
-      {/* Pine tiers */}
       <path
         d="M50 18L30 46H40L22 70H34L14 98H86L66 70H78L60 46H70L50 18Z"
         fill="#15803d"
@@ -109,7 +81,6 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
         opacity="0.55"
       />
 
-      {/* Golden tinsel garlands */}
       <path
         d="M36 42Q50 50 64 42"
         stroke="#fde047"
@@ -135,7 +106,6 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
         opacity="0.92"
       />
 
-      {/* Twinkling tree lights & baubles */}
       {TREE_ORNAMENTS.map((orn, idx) => (
         <circle
           key={idx}
@@ -147,10 +117,8 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
         />
       ))}
 
-      {/* Trunk */}
       <rect x="44" y="98" width="12" height="15" rx="2" fill="#78350f" stroke="#d97706" strokeWidth="1" />
 
-      {/* Gift boxes & glowing floor snowdrift under corner trees */}
       {withGifts && (
         <g>
           <ellipse cx="50" cy="121" rx="44" ry="8" className="tree-snow-base" />
@@ -167,83 +135,105 @@ function GlowingChristmasTree({ size = "corner", withGifts = true }) {
   );
 }
 
-const NEW_BEGINNINGS_WISHES = [
-  "Wishing every DeKUT Data Science member clean datasets, sharp models & breakthrough wins in 2027!",
-  "New year, fresh notebooks, bold discoveries — here is to thriving together in 2027!",
-  "May 2027 bring clarity in every lecture, confidence in every CAT, and joy in every project!",
-  "Cheers to new beginnings, smarter pipelines, and an unforgettable 2027 Data Science journey!"
-];
-
-function getCelebrationState(now) {
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const isDecember = month === 11;
-  const celebrationYear = isDecember ? year + 1 : year;
-  const targetMidnight = new Date(year + 1, 0, 1, 0, 0, 0).getTime();
-  const msLeft = Math.max(0, targetMidnight - now.getTime());
-
-  if (!isDecember || msLeft <= 0) {
-    return { celebrationYear, countingDown: false, countdownLabel: "" };
-  }
-
-  const totalSeconds = Math.floor(msLeft / 1000);
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const pad = (n) => String(n).padStart(2, "0");
-
-  const countdownLabel =
-    days > 0
-      ? `${days}d ${pad(hours)}h ${pad(minutes)}m TO ${celebrationYear}`
-      : `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s TO ${celebrationYear}`;
-
-  return { celebrationYear, countingDown: true, countdownLabel };
+function buildParticles(holiday) {
+  const symbols = holiday.particleSymbols || ["✦", "✨"];
+  const count = holiday.particleCount || 56;
+  return Array.from({ length: count }, (_, i) => {
+    const symbol = symbols[i % symbols.length];
+    return {
+      left: `${((i * 17 + (i % 5) * 3) % 104) - 2}%`,
+      delay: `${-(((i * 0.73) % 9.2).toFixed(2))}s`,
+      duration: `${(4.8 + (i % 7) * 0.65).toFixed(2)}s`,
+      size: `${(0.72 + (i % 6) * 0.1).toFixed(2)}rem`,
+      symbol,
+      gold: symbol === "✦" || symbol === "✨" || i % 7 === 0
+    };
+  });
 }
 
-function NewYearCountdownPill({ wishIndex, onCycleWish, onMidnightReached }) {
-  const [now, setNow] = useState(() => new Date());
-  const { celebrationYear, countingDown, countdownLabel } = getCelebrationState(now);
-
-  useEffect(() => {
-    if (!countingDown) {
-      onMidnightReached?.();
-      return undefined;
-    }
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, [countingDown, onMidnightReached]);
-
-  return (
-    <button
-      type="button"
-      className="festive-year-pill"
-      onClick={onCycleWish}
-      title={`Tap to cycle inspiring ${celebrationYear} Data Science wishes`}
-    >
-      {countingDown
-        ? `⏳ ${countdownLabel}`
-        : `🎉 HAPPY ${celebrationYear} · SPARK #${wishIndex + 1} ✨`}
-    </button>
-  );
+function buildShootingStars(count = 16) {
+  return Array.from({ length: count }, (_, i) => ({
+    left: `${(i * 19 + 3) % 94}%`,
+    top: `${2 + ((i * 13) % 54)}%`,
+    delay: `${-(((i * 0.61) % 5.2).toFixed(2))}s`,
+    duration: `${(3.6 + (i % 5) * 0.55).toFixed(2)}s`
+  }));
 }
 
 export default function FestiveGreeting({ profile }) {
-  const [wishIndex, setWishIndex] = useState(0);
-  const [celebrationState, setCelebrationState] = useState(() => getCelebrationState(new Date()));
-  const { celebrationYear, countingDown } = celebrationState;
-  const studentName = String(profile?.full_name || profile?.first_name || "").trim();
-  const activeWish = NEW_BEGINNINGS_WISHES[wishIndex % NEW_BEGINNINGS_WISHES.length].replace(
-    /2027/g,
-    String(celebrationYear)
+  const [settings, setSettings] = useState(() => getCachedFestiveSettings());
+  const [jokeIndex, setJokeIndex] = useState(0);
+  const [popupDismissed, setPopupDismissed] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeFestiveSettings(setSettings);
+    fetchFestiveSettings();
+    const onRefresh = () => fetchFestiveSettings();
+    window.addEventListener("dsa-portal-refresh", onRefresh);
+    return () => {
+      unsub();
+      window.removeEventListener("dsa-portal-refresh", onRefresh);
+    };
+  }, []);
+
+  const now = new Date();
+  const displayYear =
+    now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+
+  const holiday = useMemo(() => {
+    if (!settings?.enabled) return null;
+    const resolved = resolveActiveHoliday(settings, now);
+    if (!resolved) return null;
+    return resolved;
+  }, [settings]);
+
+  // Reset dismissal when holiday changes
+  useEffect(() => {
+    setJokeIndex(0);
+    setPopupDismissed(false);
+  }, [holiday?.id, settings?.popupsEnabled]);
+
+  const particles = useMemo(
+    () => (holiday ? buildParticles(holiday) : []),
+    [holiday]
   );
+  const shootingStars = useMemo(
+    () =>
+      holiday?.showShootingStars
+        ? buildShootingStars(holiday.shootingStarCount || 16)
+        : [],
+    [holiday]
+  );
+
+  if (!settings?.enabled || !holiday) {
+    return null;
+  }
+
+  const studentName = String(profile?.full_name || profile?.first_name || "").trim();
+  const nameInsert = studentName ? `, ${studentName}` : "";
+
+  const titleText = holiday.titleTemplate
+    .replace(/\{year\}/g, String(displayYear))
+    .replace(/\{name\}/g, nameInsert);
+
+  const subtitleText = holiday.subtitleTemplate.replace(/\{year\}/g, String(displayYear));
+  const badgeText = holiday.badgeText.replace(/\{year\}/g, String(displayYear));
+
+  const popups = holiday.popups || [];
+  const activeJoke =
+    popups.length > 0
+      ? popups[jokeIndex % popups.length].replace(/\{year\}/g, String(displayYear))
+      : "";
 
   return (
     <>
-      {/* Zero-blur GPU radial aurora, warm bokeh orbs & vignette */}
-      <div className="festive-cinema-backdrop" aria-hidden="true" />
+      {/* Zero-blur GPU radial aurora, soft bokeh & vignette tailored to the holiday */}
+      <div
+        className={`festive-cinema-backdrop ${holiday.themeClass || ""}`}
+        aria-hidden="true"
+      />
 
-      {/* Lightweight GPU-composited snowfall, shooting stars & fireworks */}
+      {/* Lightweight GPU-composited snowfall / hearts / confetti, stars & shooting stars */}
       <div className="festive-snow-layer" aria-hidden="true">
         {CHRISTMAS_STARS.map((star, idx) => (
           <span
@@ -261,7 +251,7 @@ export default function FestiveGreeting({ profile }) {
           </span>
         ))}
 
-        {SHOOTING_STARS.map((star, idx) => (
+        {shootingStars.map((star, idx) => (
           <span
             key={`comet-${idx}`}
             className="festive-shooting-star"
@@ -274,7 +264,7 @@ export default function FestiveGreeting({ profile }) {
           />
         ))}
 
-        {SNOWFLAKES.map((flake, idx) => (
+        {particles.map((flake, idx) => (
           <span
             key={idx}
             className={`festive-flake ${flake.gold ? "gold" : ""}`}
@@ -289,34 +279,44 @@ export default function FestiveGreeting({ profile }) {
           </span>
         ))}
 
-        {FIREWORK_BURSTS.map((burst, idx) => (
-          <span
-            key={`burst-${idx}`}
-            className={`festive-firework tone-${burst.color}`}
-            style={{
-              left: burst.left,
-              top: burst.top,
-              animationDelay: burst.delay
-            }}
-          />
-        ))}
+        {holiday.showFireworks &&
+          FIREWORK_BURSTS.map((burst, idx) => (
+            <span
+              key={`burst-${idx}`}
+              className={`festive-firework tone-${burst.color}`}
+              style={{
+                left: burst.left,
+                top: burst.top,
+                animationDelay: burst.delay
+              }}
+            />
+          ))}
       </div>
 
-      {/* Glowing corner Christmas trees visible across every page */}
+      {/* Corner festive visuals (glowing Christmas trees or holiday emblems) */}
       <div className="festive-corner-trees" aria-hidden="true">
-        <div className="festive-corner-tree left">
-          <GlowingChristmasTree size="corner" withGifts />
-        </div>
-        <div className="festive-corner-tree right">
-          <GlowingChristmasTree size="corner" withGifts />
-        </div>
+        {holiday.showTrees ? (
+          <>
+            <div className="festive-corner-tree left">
+              <GlowingChristmasTree size="corner" withGifts />
+            </div>
+            <div className="festive-corner-tree right">
+              <GlowingChristmasTree size="corner" withGifts />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="festive-corner-badge left">{holiday.emoji}</div>
+            <div className="festive-corner-badge right">{holiday.emoji}</div>
+          </>
+        )}
       </div>
 
-      {/* Main Christmas & New Year celebratory banner with glowing trees, lens flare & lights */}
+      {/* Main Holiday Celebratory Banner */}
       <section
-        className="festive-banner"
+        className={`festive-banner ${holiday.themeClass || ""}`}
         role="region"
-        aria-label="Christmas and New Year greeting"
+        aria-label={`${holiday.label} greeting`}
       >
         <div className="festive-banner-flare" aria-hidden="true" />
         <div className="festive-lights" aria-hidden="true">
@@ -330,50 +330,94 @@ export default function FestiveGreeting({ profile }) {
         </div>
 
         <div className="festive-banner-inner">
-          <div className="festive-banner-tree" aria-hidden="true">
-            <GlowingChristmasTree size="banner" withGifts={false} />
-          </div>
-
-          <div className="festive-copy">
-            <strong>
-              {countingDown
-                ? `🎄 Merry Christmas & Countdown to ${celebrationYear}`
-                : `🎆 Welcome to ${celebrationYear} — New Beginnings`}
-              {studentName ? `, ${studentName}` : ""}! ✨
-            </strong>
-            <span>{activeWish}</span>
-          </div>
-
-          <div className="festive-right-cluster">
-            <NewYearCountdownPill
-              wishIndex={wishIndex}
-              onCycleWish={() =>
-                setWishIndex((prev) => (prev + 1) % NEW_BEGINNINGS_WISHES.length)
-              }
-              onMidnightReached={() =>
-                setCelebrationState((prev) =>
-                  prev.countingDown ? getCelebrationState(new Date()) : prev
-                )
-              }
-            />
+          {holiday.showTrees ? (
             <div className="festive-banner-tree" aria-hidden="true">
               <GlowingChristmasTree size="banner" withGifts={false} />
             </div>
+          ) : (
+            <span className="festive-emblem-emoji" aria-hidden="true">
+              {holiday.emoji}
+            </span>
+          )}
+
+          <div className="festive-copy">
+            <strong>{titleText}</strong>
+            <span>{subtitleText}</span>
+          </div>
+
+          <div className="festive-right-cluster">
+            <button
+              type="button"
+              className="festive-year-pill"
+              onClick={() => {
+                setPopupDismissed(false);
+                setJokeIndex((prev) => prev + 1);
+              }}
+              title="Tap for a fun holiday pop-up message"
+            >
+              {badgeText}
+            </button>
+            {holiday.showTrees ? (
+              <div className="festive-banner-tree" aria-hidden="true">
+                <GlowingChristmasTree size="banner" withGifts={false} />
+              </div>
+            ) : (
+              <span className="festive-emblem-emoji" aria-hidden="true">
+                {holiday.emoji}
+              </span>
+            )}
           </div>
         </div>
 
         <div className="festive-garland-bar" aria-hidden="true">
-          {HANGING_ORNAMENTS.map((item, idx) => (
-            <span
-              key={idx}
-              className={`festive-hanging-ornament tone-${item.tone}`}
-              style={{ animationDelay: `${idx * 0.28}s` }}
-            >
-              {item.icon}
-            </span>
-          ))}
+          {(holiday.garlandIcons || HOLIDAY_THEMES.christmas_new_year.garlandIcons).map(
+            (icon, idx) => (
+              <span
+                key={idx}
+                className="festive-hanging-ornament"
+                style={{ animationDelay: `${idx * 0.28}s` }}
+              >
+                {icon}
+              </span>
+            )
+          )}
         </div>
       </section>
+
+      {/* Playful holiday joke / witty pop-up message card */}
+      {settings.popupsEnabled && activeJoke && !popupDismissed && (
+        <aside
+          className={`festive-joke-popup ${holiday.themeClass || ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="festive-joke-head">
+            <span>
+              {holiday.emoji} {holiday.label} Note
+            </span>
+            <button
+              type="button"
+              className="festive-joke-close"
+              onClick={() => setPopupDismissed(true)}
+              aria-label="Close holiday message"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="festive-joke-text">{activeJoke}</p>
+          {popups.length > 1 && (
+            <div className="festive-joke-foot">
+              <button
+                type="button"
+                className="festive-joke-next"
+                onClick={() => setJokeIndex((prev) => (prev + 1) % popups.length)}
+              >
+                Another one 😂 ({(jokeIndex % popups.length) + 1}/{popups.length})
+              </button>
+            </div>
+          )}
+        </aside>
+      )}
     </>
   );
 }

@@ -2660,6 +2660,215 @@ a.status-badge:hover {
     border-top: 1px dashed rgba(253, 224, 71, 0.38);
 }
 
+.festive-emblem-emoji {
+    font-size: 1.55rem;
+    line-height: 1;
+    display: inline-grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(253, 224, 71, 0.45);
+    flex-shrink: 0;
+}
+
+.festive-corner-badge {
+    position: fixed;
+    pointer-events: none;
+    font-size: 2.3rem;
+    opacity: 0.72;
+    user-select: none;
+}
+
+.festive-corner-badge.left {
+    left: 16px;
+    bottom: 16px;
+}
+
+.festive-corner-badge.right {
+    right: 18px;
+    bottom: 88px;
+}
+
+/* Specific Holiday Color Themes */
+.festive-banner.holiday-valentines {
+    background: linear-gradient(95deg, #500724 0%, #9d174d 45%, #be185d 75%, #831843 100%);
+    border-bottom-color: #fda4af;
+}
+
+.festive-cinema-backdrop.holiday-valentines {
+    background:
+        radial-gradient(ellipse 46% 32% at 22% 10%, rgba(244, 63, 94, 0.22) 0%, transparent 70%),
+        radial-gradient(ellipse 44% 30% at 78% 12%, rgba(251, 113, 133, 0.18) 0%, transparent 70%),
+        radial-gradient(circle 120px at 10% 25%, rgba(244, 114, 182, 0.18) 0%, transparent 72%),
+        radial-gradient(circle 130px at 88% 65%, rgba(251, 113, 133, 0.16) 0%, transparent 72%),
+        radial-gradient(circle at 50% 45%, transparent 60%, rgba(56, 4, 26, 0.25) 100%);
+}
+
+.festive-banner.holiday-easter {
+    background: linear-gradient(95deg, #14532d 0%, #0f766e 48%, #7e22ce 85%, #0f766e 100%);
+    border-bottom-color: #fde047;
+}
+
+.festive-cinema-backdrop.holiday-easter {
+    background:
+        radial-gradient(ellipse 46% 32% at 25% 10%, rgba(192, 132, 252, 0.18) 0%, transparent 70%),
+        radial-gradient(ellipse 44% 30% at 75% 12%, rgba(253, 224, 71, 0.18) 0%, transparent 70%),
+        radial-gradient(circle 130px at 12% 76%, rgba(74, 222, 128, 0.16) 0%, transparent 72%),
+        radial-gradient(circle at 50% 45%, transparent 62%, rgba(15, 35, 25, 0.2) 100%);
+}
+
+.festive-banner.holiday-kenya {
+    background: linear-gradient(95deg, #111827 0%, #7f1d1d 35%, #14532d 70%, #111827 100%);
+    border-bottom-color: #facc15;
+}
+
+.festive-cinema-backdrop.holiday-kenya {
+    background:
+        radial-gradient(ellipse 46% 32% at 20% 10%, rgba(220, 38, 38, 0.18) 0%, transparent 70%),
+        radial-gradient(ellipse 44% 30% at 80% 12%, rgba(22, 163, 74, 0.2) 0%, transparent 70%),
+        radial-gradient(circle 120px at 12% 72%, rgba(250, 204, 21, 0.16) 0%, transparent 72%),
+        radial-gradient(circle at 50% 45%, transparent 60%, rgba(5, 12, 8, 0.3) 100%);
+}
+
+.festive-banner.holiday-eid {
+    background: linear-gradient(95deg, #064e3b 0%, #047857 45%, #0f172a 85%, #064e3b 100%);
+    border-bottom-color: #fde047;
+}
+
+.festive-cinema-backdrop.holiday-eid {
+    background:
+        radial-gradient(ellipse 46% 32% at 25% 10%, rgba(16, 185, 129, 0.2) 0%, transparent 70%),
+        radial-gradient(ellipse 44% 30% at 75% 12%, rgba(253, 224, 71, 0.18) 0%, transparent 70%),
+        radial-gradient(circle at 50% 45%, transparent 60%, rgba(4, 22, 16, 0.32) 100%);
+}
+
+.festive-banner.holiday-spooky {
+    background: linear-gradient(95deg, #1e1b4b 0%, #581c87 48%, #9a3412 85%, #1e1b4b 100%);
+    border-bottom-color: #fb923c;
+}
+
+.festive-cinema-backdrop.holiday-spooky {
+    background:
+        radial-gradient(ellipse 46% 32% at 25% 10%, rgba(147, 51, 234, 0.2) 0%, transparent 70%),
+        radial-gradient(ellipse 44% 30% at 75% 12%, rgba(249, 115, 22, 0.18) 0%, transparent 70%),
+        radial-gradient(circle at 50% 45%, transparent 60%, rgba(15, 8, 24, 0.36) 100%);
+}
+
+.festive-banner.holiday-newyear {
+    background: linear-gradient(95deg, #0c2b18 0%, #14532d 42%, #854d0e 78%, #14532d 100%);
+    border-bottom-color: #fde047;
+}
+
+/* Playful Holiday Joke Pop-up Card */
+.festive-joke-popup {
+    position: fixed;
+    left: 18px;
+    bottom: 154px;
+    z-index: 35;
+    width: min(335px, calc(100vw - 36px));
+    background: rgba(16, 48, 28, 0.96);
+    color: #f8fafc;
+    border: 1.5px solid #fde047;
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 14px 32px rgba(5, 16, 9, 0.36);
+    animation: festivePopupSlideIn 0.28s ease-out;
+}
+
+.festive-joke-popup.holiday-valentines {
+    background: rgba(88, 12, 42, 0.96);
+    border-color: #fda4af;
+}
+
+.festive-joke-popup.holiday-spooky {
+    background: rgba(40, 18, 62, 0.96);
+    border-color: #fb923c;
+}
+
+.festive-joke-popup.holiday-kenya {
+    background: rgba(17, 24, 39, 0.96);
+    border-color: #4ade80;
+}
+
+@keyframes festivePopupSlideIn {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 14px, 0);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.festive-joke-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.festive-joke-head span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #fde047;
+    text-transform: uppercase;
+}
+
+.festive-joke-close {
+    border: 0;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    display: grid;
+    place-items: center;
+}
+
+.festive-joke-text {
+    margin: 0 0 10px;
+    font-size: 0.87rem;
+    line-height: 1.45;
+    color: #f8fafc;
+}
+
+.festive-joke-foot {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.festive-joke-next {
+    border: 1px solid rgba(253, 224, 71, 0.55);
+    background: rgba(253, 224, 71, 0.14);
+    color: #fde047;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.holiday-admin-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.holiday-quick-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .festive-hanging-ornament {
     font-size: 0.92rem;
     display: inline-block;
@@ -2700,6 +2909,12 @@ a.status-badge:hover {
     .festive-corner-tree.left {
         left: 6px;
         bottom: 8px;
+    }
+
+    .festive-joke-popup {
+        left: 12px;
+        bottom: 92px;
+        width: min(310px, calc(100vw - 88px));
     }
 }
 

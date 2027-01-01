@@ -1747,3 +1747,68 @@ revoke all on function public.create_timeline_post(text, text, text, text, text,
 grant execute on function public.create_timeline_post(text, text, text, text, text, text, text) to anon, authenticated;
 revoke all on function public.admin_delete_timeline_post(text, text, uuid) from public;
 grant execute on function public.admin_delete_timeline_post(text, text, uuid) to anon, authenticated;
+
+-- Global portal settings (used for admin-controlled holiday/festive visuals & jokes).
+create table if not exists public.portal_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.portal_settings enable row level security;
+grant select on table public.portal_settings to anon, authenticated;
+
+drop policy if exists "anyone reads portal settings" on public.portal_settings;
+create policy "anyone reads portal settings" on public.portal_settings
+for select to anon, authenticated using (true);
+
+create or replace function public.portal_get_setting(p_key text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select value
+  from public.portal_settings
+  where key = trim(coalesce(p_key, ''))
+  limit 1;
+$$;
+
+create or replace function public.admin_set_setting(
+  p_email text,
+  p_admission text,
+  p_key text,
+  p_value jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_key text;
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can update portal settings.';
+  end if;
+
+  clean_key := trim(coalesce(p_key, ''));
+  if clean_key = '' then
+    raise exception 'Setting key is required.';
+  end if;
+
+  insert into public.portal_settings (key, value, updated_at)
+  values (clean_key, coalesce(p_value, '{}'::jsonb), now())
+  on conflict (key) do update set
+    value = excluded.value,
+    updated_at = now();
+
+  return coalesce(p_value, '{}'::jsonb);
+end;
+$$;
+
+revoke all on function public.portal_get_setting(text) from public;
+grant execute on function public.portal_get_setting(text) to anon, authenticated;
+revoke all on function public.admin_set_setting(text, text, text, jsonb) from public;
+grant execute on function public.admin_set_setting(text, text, text, jsonb) to anon, authenticated;
