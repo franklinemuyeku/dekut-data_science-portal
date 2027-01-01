@@ -197,14 +197,80 @@ const initialDemoState = () => ({
   ],
   exam_announcements: [
     {
-      id: "demo-exam-1",
-      exam_type: "CAT",
-      unit: "CDS 2104 · Statistical Learning",
-      title: "CAT 1 Sit-In Assessment",
-      exam_date: offsetDate(1),
-      start_time: "09:00",
-      venue: "Resource Centre Lab 2",
-      notes: "Arrive 20 minutes early with your student ID and scientific calculator.",
+      id: "ds11-exam-2027-01-11",
+      exam_type: "EXAM",
+      unit: "CIT 1101 · Introduction to Programming",
+      title: "Introduction to Programming (DS 1.1)",
+      exam_date: "2027-01-11",
+      start_time: "11:00",
+      venue: "RC15/RC14",
+      notes: "11:00 AM – 1:00 PM · Count: 110 · Chief Inv: S. Muchina · Asst Inv: Dr. Elizabeth, Hellen",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "ds11-exam-2027-01-12",
+      exam_type: "EXAM",
+      unit: "SMA 1108 · Algebra",
+      title: "Algebra (DS 1.1)",
+      exam_date: "2027-01-12",
+      start_time: "11:00",
+      venue: "RC13/RC15",
+      notes: "11:00 AM – 1:00 PM · Count: 110 · Chief Inv: P. Ndungu · Asst Inv: Wachepele, P. Ndungu",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "ds11-exam-2027-01-14",
+      exam_type: "EXAM",
+      unit: "IGS 1104 · Introduction to Philosophy and Critical Thinking",
+      title: "Introduction to Philosophy & Critical Thinking (DS 1.1)",
+      exam_date: "2027-01-14",
+      start_time: "14:00",
+      venue: "RC13 / RC15 / PGD Seminar Rm",
+      notes: "2:00 PM – 4:00 PM · Count: 120 · Chief Inv: Dr. Wandeto · Asst Inv: Dr. Jane, Dr. Maina, Dr. Muchiri, Hellen",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "ds11-exam-2027-01-15",
+      exam_type: "EXAM",
+      unit: "SMA 1105 · Discrete Mathematics",
+      title: "Discrete Mathematics (DS 1.1)",
+      exam_date: "2027-01-15",
+      start_time: "11:00",
+      venue: "RC13/RC14",
+      notes: "11:00 AM – 1:00 PM · Count: 120 · Chief Inv: Dr. Wandeto · Asst Inv: Dr. Maina, Dr. Muchiri",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "ds11-exam-2027-01-19",
+      exam_type: "EXAM",
+      unit: "CIT 1100 · Introduction to Data Science and Analytics",
+      title: "Introduction to Data Science & Analytics (DS 1.1)",
+      exam_date: "2027-01-19",
+      start_time: "11:00",
+      venue: "RC15/RC13",
+      notes: "11:00 AM – 1:00 PM · Count: 110 · Chief Inv: Dr. Maina · Asst Inv: D. Wachepele",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "ds11-exam-2027-01-21",
+      exam_type: "EXAM",
+      unit: "CIT 3204 · Computer Systems Organisation and Architecture",
+      title: "Computer Systems Organisation & Architecture (DS 1.1)",
+      exam_date: "2027-01-21",
+      start_time: "11:00",
+      venue: "RC13/RC14",
+      notes: "11:00 AM – 1:00 PM · Count: 110 · Chief Inv: Wachepele · Asst Inv: Hellen, Dr. Jane, Muchiri, Kinyanjui",
+      created_at: new Date().toISOString()
+    },
+    {
+      id: "ds11-exam-2027-01-22",
+      exam_type: "EXAM",
+      unit: "HNS 1100 · Gender, HIV/AIDS and Substance Abuse",
+      title: "Gender, HIV/AIDS & Substance Abuse (DS 1.1)",
+      exam_date: "2027-01-22",
+      start_time: "08:00",
+      venue: "ONLINE",
+      notes: "8:00 AM – 6:00 PM · Count: 120 · Online Examination",
       created_at: new Date().toISOString()
     }
   ],

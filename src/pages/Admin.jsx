@@ -677,7 +677,7 @@ export default function Admin() {
           </div>
 
           <div className="holiday-quick-pills" aria-label="Quick holiday toggles">
-            {HOLIDAY_SELECT_OPTIONS.slice(0, 10).map((opt) => {
+            {HOLIDAY_SELECT_OPTIONS.filter((opt) => opt.id !== "auto").map((opt) => {
               const info = HOLIDAY_THEMES[opt.id];
               const isSelected = festiveSettings.enabled && festiveSettings.holidayKey === opt.id;
               return (

@@ -1812,3 +1812,23 @@ revoke all on function public.portal_get_setting(text) from public;
 grant execute on function public.portal_get_setting(text) to anon, authenticated;
 revoke all on function public.admin_set_setting(text, text, text, jsonb) from public;
 grant execute on function public.admin_set_setting(text, text, text, jsonb) to anon, authenticated;
+
+-- Seed JAN 2027 DS 1.1 End of Semester Regular Exams Timetable safely without duplicates.
+insert into public.exam_announcements (exam_type, unit, title, exam_date, start_time, venue, notes)
+select v.exam_type, v.unit, v.title, v.exam_date::date, v.start_time::time, v.venue, v.notes
+from (
+  values
+    ('EXAM', 'CIT 1101 · Introduction to Programming', 'Introduction to Programming (DS 1.1)', '2027-01-11', '11:00', 'RC15/RC14', '11:00 AM – 1:00 PM · Count: 110 · Chief Inv: S. Muchina · Asst Inv: Dr. Elizabeth, Hellen'),
+    ('EXAM', 'SMA 1108 · Algebra', 'Algebra (DS 1.1)', '2027-01-12', '11:00', 'RC13/RC15', '11:00 AM – 1:00 PM · Count: 110 · Chief Inv: P. Ndungu · Asst Inv: Wachepele, P. Ndungu'),
+    ('EXAM', 'IGS 1104 · Introduction to Philosophy and Critical Thinking', 'Introduction to Philosophy & Critical Thinking (DS 1.1)', '2027-01-14', '14:00', 'RC13 / RC15 / PGD Seminar Rm', '2:00 PM – 4:00 PM · Count: 120 · Chief Inv: Dr. Wandeto · Asst Inv: Dr. Jane, Dr. Maina, Dr. Muchiri, Hellen'),
+    ('EXAM', 'SMA 1105 · Discrete Mathematics', 'Discrete Mathematics (DS 1.1)', '2027-01-15', '11:00', 'RC13/RC14', '11:00 AM – 1:00 PM · Count: 120 · Chief Inv: Dr. Wandeto · Asst Inv: Dr. Maina, Dr. Muchiri'),
+    ('EXAM', 'CIT 1100 · Introduction to Data Science and Analytics', 'Introduction to Data Science & Analytics (DS 1.1)', '2027-01-19', '11:00', 'RC15/RC13', '11:00 AM – 1:00 PM · Count: 110 · Chief Inv: Dr. Maina · Asst Inv: D. Wachepele'),
+    ('EXAM', 'CIT 3204 · Computer Systems Organisation and Architecture', 'Computer Systems Organisation & Architecture (DS 1.1)', '2027-01-21', '11:00', 'RC13/RC14', '11:00 AM – 1:00 PM · Count: 110 · Chief Inv: Wachepele · Asst Inv: Hellen, Dr. Jane, Muchiri, Kinyanjui'),
+    ('EXAM', 'HNS 1100 · Gender, HIV/AIDS and Substance Abuse', 'Gender, HIV/AIDS & Substance Abuse (DS 1.1)', '2027-01-22', '08:00', 'ONLINE', '8:00 AM – 6:00 PM · Count: 120 · Online Examination')
+) as v(exam_type, unit, title, exam_date, start_time, venue, notes)
+where not exists (
+  select 1
+  from public.exam_announcements e
+  where e.exam_date = v.exam_date::date
+    and upper(trim(e.title)) = upper(trim(v.title))
+);

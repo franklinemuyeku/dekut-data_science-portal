@@ -90,10 +90,12 @@ export const HOLIDAY_THEMES = {
     shootingStarCount: 22,
     garlandIcons: ["🎆", "✨", "🎉", "★", "🚀", "💛"],
     popups: [
-      "🎆 New Year, New Me — until Week 3 when assignments drop! Still, we crush {year} together!",
-      "🚀 {year} Resolution #1: Never wait until the night before a CAT to open the PDF!",
-      "✨ Fresh notebooks, fresh goals, fresh GPA — welcome to an unstoppable {year}!",
-      "🥳 Wishing you a year where every model converges on the first run!"
+      "🍗 Christmas is over! Put the chapo, nyama choma, and pilau aside — Jan 11 exams are loading!",
+      "📚 Official alert: December food coma has expired. Grab your books — CIT 1101 & Algebra won't revise themselves!",
+      "☕ Put down the leftover Christmas cake and pick up a pen — books before vibes until Jan 22!",
+      "🎆 From 'Pass the second plate' in December to 'Pass these 7 exams' in January — lock in, DS 1.1!",
+      "🚀 {year} Resolution #1: Food aside, books open — Discrete Maths & Data Science await!",
+      "🥳 Wishing you a year where every exam paper feels as light as Christmas snacks were!"
     ]
   },
   valentines: {
@@ -282,11 +284,36 @@ export const HOLIDAY_THEMES = {
       "🎃 Beware of spooky `KeyError` ghosts hiding in your JSON files!",
       "🦇 What's scarier than a haunted house? Seeing 'Pop Quiz' on the announcements board!"
     ]
+  },
+  back_to_books: {
+    id: "back_to_books",
+    label: "Back to Books (Exam Season)",
+    dateHint: "Jan Exam Prep",
+    emoji: "📚",
+    themeClass: "holiday-newyear",
+    showTrees: false,
+    showFireworks: false,
+    showShootingStars: true,
+    badgeText: "📚 CHRISTMAS IS OVER · HIT THE BOOKS 🎯",
+    titleTemplate: "📚 Christmas Is Over{name} — Exam Season Mode!",
+    subtitleTemplate:
+      "Put the festive food aside, open those units, and smash the Jan {year} DS 1.1 End of Semester Exams!",
+    particleSymbols: ["📚", "✏️", "☕", "✦", "•"],
+    particleCount: 48,
+    shootingStarCount: 12,
+    garlandIcons: ["📚", "✏️", "☕", "🧠", "⭐", "🎯"],
+    popups: [
+      "🍗 Christmas is over! Chapo, pilau, and soda aside — your books are calling your name!",
+      "📖 Stomach is still full from December, now let's fill our heads before Jan 11 exams!",
+      "⏰ Reminder: Santa is back at the North Pole, only Dr. Wandeto & Dr. Maina are checking papers now!",
+      "☕ Trade the festive fork for a revision pen — 7 DS 1.1 exams are around the corner!"
+    ]
   }
 };
 
 export const HOLIDAY_SELECT_OPTIONS = [
   { id: "new_year", label: "🎆 Happy New Year (Fresh Start — Jan)" },
+  { id: "back_to_books", label: "📚 Back to Books (Christmas Is Over / Exam Mode)" },
   { id: "valentines", label: "💘 Valentine's Day (Feb 14)" },
   { id: "easter", label: "🐣 Easter & Good Friday" },
   { id: "labour_day", label: "🛠️ Labour Day — Kenya (May 1)" },
