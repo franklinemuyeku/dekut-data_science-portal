@@ -3,6 +3,7 @@ import { DATA_SCIENCE_STUDENTS, findSeededStudent } from "../utils/studentRoster
 import { DEFAULT_FESTIVE_SETTINGS } from "../utils/holidays";
 import { createZipBlob } from "../utils/zipDownload";
 import { compressImageFile, compressProfileAvatar } from "../utils/imageCompression";
+import { getStudentExperienceLog, recordStudentExperienceEvent } from "../utils/ecosystemInsights";
 import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
   cacheOfflineDocument,
@@ -450,6 +451,7 @@ export async function recordInstalledAppOpenUsage(session = activePortalSession)
   }
 
   markAppOpenLoggedForWindow();
+  recordStudentExperienceEvent(cleanAdmission, "app_open", "Opened installed app");
 
   const role = isAdminAdmission(cleanAdmission) ? "admin" : profile?.role || "student";
   const cleanEmail = role === "admin" ? ADMIN_EMAIL : normalizeEmail(profile?.email);
@@ -533,6 +535,7 @@ export function demoQuickLogin(role = "student") {
     demoFirstName
   );
   markAppOpenLoggedForWindow();
+  recordStudentExperienceEvent(cleanAdmission, "login", "Portal login");
   notifyPortal(nextSession);
   return { role: resolvedRole, error: null };
 }
@@ -652,6 +655,7 @@ export async function signInWithAdmission(admission, enteredName = "") {
   };
 
   markAppOpenLoggedForWindow();
+  recordStudentExperienceEvent(cleanAdmission, "login", "Portal login");
   notifyPortal(nextSession);
   return { error: null, role };
 }
@@ -1158,6 +1162,14 @@ export async function removeMaterialItem(item) {
 }
 
 export async function recordMaterialDownload(item, profile) {
+  if (profile?.admission_number) {
+    recordStudentExperienceEvent(
+      profile.admission_number,
+      "material_download",
+      item?.file_name || item?.title || "",
+      item?.unit || ""
+    );
+  }
   if (supabase) {
     if (!profile?.admission_number) return;
     try {
@@ -1199,6 +1211,15 @@ export async function recordMaterialDownload(item, profile) {
 export async function getMaterialPreviewUrl(item) {
   if (!item?.file_path) {
     return { url: null, isDemoText: false, isObjectUrl: false, demoText: "", error: { message: "No file attached." } };
+  }
+  const activeAdm = activePortalSession?.profile?.admission_number;
+  if (activeAdm) {
+    recordStudentExperienceEvent(
+      activeAdm,
+      "material_preview",
+      item?.file_name || item?.title || "",
+      item?.unit || ""
+    );
   }
   if (supabase) {
     if (!isDeviceOffline()) {
@@ -2772,4 +2793,50 @@ export async function saveStudentAccount(details, profile = null) {
     window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
   }
   return { data: payload, localOnly: Boolean(supabase), error: null };
+}
+
+export async function listMyExperienceLogs(admissionNumber) {
+  const cleanAdmission = normalizeAdmissionNumber(admissionNumber);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return { data: [], error: null };
+  }
+
+  const localEvents = getStudentExperienceLog(cleanAdmission);
+  let remoteEvents = [];
+
+  if (supabase && !isDeviceOffline()) {
+    try {
+      const { data, error } = await supabase.rpc("portal_list_my_usage_logs", {
+        p_admission: cleanAdmission
+      });
+      if (!error && Array.isArray(data)) {
+        remoteEvents = data;
+        saveOfflineSnapshot(`my_usage_logs_${cleanAdmission}`, data);
+      }
+    } catch {
+      // Fall back cleanly when offline or before SQL migration.
+    }
+  } else if (supabase) {
+    const cached = loadOfflineSnapshot(`my_usage_logs_${cleanAdmission}`);
+    if (Array.isArray(cached)) remoteEvents = cached;
+  } else {
+    remoteEvents = demoState.usage_logs.filter(
+      (u) => normalizeAdmissionNumber(u.admission_number) === cleanAdmission
+    );
+  }
+
+  // Merge remote logs + local experience events and avoid double-counting identical events within 2 minutes
+  const merged = [...localEvents];
+  for (const r of remoteEvents) {
+    const rTime = new Date(r.created_at).getTime();
+    const dup = localEvents.some(
+      (l) =>
+        l.event_type === r.event_type &&
+        Math.abs(new Date(l.created_at).getTime() - rTime) < 120000
+    );
+    if (!dup) merged.push(r);
+  }
+
+  merged.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  return { data: merged, error: null };
 }

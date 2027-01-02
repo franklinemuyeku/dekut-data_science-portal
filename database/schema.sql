@@ -2254,3 +2254,27 @@ revoke all on function public.portal_get_student_account(text) from public;
 grant execute on function public.portal_get_student_account(text) to anon, authenticated;
 revoke all on function public.upsert_student_account(text, text, text, text, text, text, text, text, text) from public;
 grant execute on function public.upsert_student_account(text, text, text, text, text, text, text, text, text) to anon, authenticated;
+
+-- Allow each student to read only their own usage logs (logins, app opens, material downloads)
+-- so the Study Hub learns their study hours, preferred units, and gaps.
+create or replace function public.portal_list_my_usage_logs(p_admission text)
+returns table (
+  id uuid,
+  event_type text,
+  details text,
+  created_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select u.id, u.event_type, u.details, u.created_at
+  from public.usage_logs u
+  where upper(trim(u.admission_number)) = upper(trim(coalesce(p_admission, '')))
+  order by u.created_at desc
+  limit 120;
+$$;
+
+revoke all on function public.portal_list_my_usage_logs(text) from public;
+grant execute on function public.portal_list_my_usage_logs(text) to anon, authenticated;

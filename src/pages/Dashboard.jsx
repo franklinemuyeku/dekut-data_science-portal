@@ -200,7 +200,7 @@ export default function Dashboard({ profile }) {
             {photoBusy ? "Uploading…" : activePhotoUrl ? "Change Photo" : "Upload Photo"}
           </button>
           <Link className="welcome-profile-link" to="/profile">
-            My Account →
+            Profile &amp; Study Hub →
           </Link>
         </div>
 

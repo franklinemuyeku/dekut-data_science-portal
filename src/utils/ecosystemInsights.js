@@ -2,6 +2,7 @@ import { WEEKDAYS, getAssignmentStatus, getExamStatus, getLocalDateString } from
 
 const STUDY_PLAN_KEY_PREFIX = "dsa_study_plan_v1_";
 const QUIZ_STATS_KEY_PREFIX = "dsa_quiz_stats_v1_";
+const EXPERIENCE_KEY_PREFIX = "dsa_student_exp_v1_";
 const DISMISSED_RECS_KEY = "dsa_dismissed_recs_v1";
 const BOT_FLAG_LOG_KEY = "dsa_bot_answer_flags_v1";
 
@@ -10,6 +11,193 @@ function toMinutes(timeStr) {
   const [h, m] = String(timeStr).slice(0, 5).split(":").map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return null;
   return h * 60 + m;
+}
+
+function readJsonList(key) {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage?.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Records student learning experience locally on login, installed app open, material preview, or download
+ * so the Study Hub continuously adapts even offline or across sessions.
+ */
+export function recordStudentExperienceEvent(
+  admissionNumber,
+  eventType,
+  details = "",
+  unit = ""
+) {
+  const cleanAdm = String(admissionNumber || "").trim().toUpperCase();
+  if (!cleanAdm || typeof window === "undefined") return [];
+  const key = `${EXPERIENCE_KEY_PREFIX}${cleanAdm}`;
+  const prev = readJsonList(key);
+  const now = new Date();
+  const next = [
+    {
+      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      event_type: String(eventType || "activity"),
+      details: String(details || "").trim(),
+      unit: String(unit || "").trim(),
+      hour: now.getHours(),
+      weekday: WEEKDAYS[now.getDay() - 1] || now.toLocaleDateString("en", { weekday: "long" }),
+      created_at: now.toISOString()
+    },
+    ...prev
+  ].slice(0, 150);
+
+  try {
+    window.localStorage?.setItem(key, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors.
+  }
+  return next;
+}
+
+export function getStudentExperienceLog(admissionNumber) {
+  const cleanAdm = String(admissionNumber || "").trim().toUpperCase();
+  if (!cleanAdm) return [];
+  return readJsonList(`${EXPERIENCE_KEY_PREFIX}${cleanAdm}`);
+}
+
+function formatHourWindow(hour) {
+  if (hour === null || hour === undefined || Number.isNaN(hour)) {
+    return { label: "Evening (19:00)", band: "evening", suggestedHour: 19 };
+  }
+  const h = Number(hour);
+  const pad = (x) => `${String((x + 24) % 24).padStart(2, "0")}:00`;
+  if (h >= 5 && h < 12) return { label: `Morning (${pad(h)})`, band: "morning", suggestedHour: h };
+  if (h >= 12 && h < 17) return { label: `Afternoon (${pad(h)})`, band: "afternoon", suggestedHour: h };
+  if (h >= 17 && h < 22) return { label: `Evening (${pad(h)})`, band: "evening", suggestedHour: h };
+  return { label: `Night Study (${pad(h)})`, band: "night", suggestedHour: 20 };
+}
+
+/**
+ * Learns from combined logins, installed app opens, material downloads, and previews.
+ */
+export function analyzeStudentExperience(
+  events = [],
+  { materials = [], examAnnouncements = [] } = {},
+  now = new Date()
+) {
+  const loginCount = events.filter((e) => e.event_type === "login").length;
+  const appOpenCount = events.filter((e) => e.event_type === "app_open").length;
+  const downloadEvents = events.filter((e) => e.event_type === "material_download");
+  const previewEvents = events.filter((e) => e.event_type === "material_preview");
+
+  // Learn active days streak / count
+  const uniqueDayStrings = new Set(
+    events
+      .map((e) => {
+        const d = new Date(e.created_at);
+        return Number.isNaN(d.getTime()) ? null : getLocalDateString(d);
+      })
+      .filter(Boolean)
+  );
+
+  // Learn peak focus hour from activity timestamps
+  const hourCounts = new Map();
+  const weekdayCounts = new Map();
+  for (const ev of events) {
+    const d = new Date(ev.created_at);
+    if (Number.isNaN(d.getTime())) continue;
+    const h = typeof ev.hour === "number" ? ev.hour : d.getHours();
+    // Downloads & app opens carry stronger study signal than bare logins
+    const weight = ev.event_type === "material_download" ? 2 : 1;
+    hourCounts.set(h, (hourCounts.get(h) || 0) + weight);
+
+    const wd = d.toLocaleDateString("en", { weekday: "long" });
+    weekdayCounts.set(wd, (weekdayCounts.get(wd) || 0) + weight);
+  }
+
+  let peakHour = null;
+  let maxHourScore = 0;
+  for (const [h, score] of hourCounts.entries()) {
+    if (score > maxHourScore) {
+      maxHourScore = score;
+      peakHour = h;
+    }
+  }
+
+  let topDay = null;
+  let maxDayScore = 0;
+  for (const [wd, score] of weekdayCounts.entries()) {
+    if (score > maxDayScore) {
+      maxDayScore = score;
+      topDay = wd;
+    }
+  }
+
+  const downloadedText = new Set(
+    [...downloadEvents, ...previewEvents]
+      .map((e) => String(e.details || "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const unitEngagement = new Map();
+  for (const ev of [...downloadEvents, ...previewEvents]) {
+    const hay = `${ev.unit || ""} ${ev.details || ""}`.toLowerCase();
+    for (const m of materials) {
+      const mName = String(m.file_name || "").toLowerCase();
+      const mTitle = String(m.title || "").toLowerCase();
+      if (
+        (mName && hay.includes(mName)) ||
+        (mTitle && hay.includes(mTitle))
+      ) {
+        const uKey = String(m.unit || "General").trim();
+        unitEngagement.set(uKey, (unitEngagement.get(uKey) || 0) + 1);
+      }
+    }
+    if (ev.unit) {
+      unitEngagement.set(ev.unit, (unitEngagement.get(ev.unit) || 0) + 1);
+    }
+  }
+
+  // Detect upcoming exam units where the student hasn't downloaded any related material yet
+  const upcomingExams = examAnnouncements.filter(
+    (ex) => getExamStatus(ex, now).label !== "Completed"
+  );
+  const neglectedExamUnits = [];
+  for (const ex of upcomingExams) {
+    const unitLabel = String(ex.unit || ex.title || "").trim();
+    const tokens = tokenizeSimple(unitLabel);
+    const hasTouched = [...downloadedText].some((d) =>
+      tokens.some((tok) => d.includes(tok))
+    ) || Array.from(unitEngagement.keys()).some((uk) =>
+      tokens.some((tok) => uk.toLowerCase().includes(tok))
+    );
+    if (!hasTouched && unitLabel) {
+      neglectedExamUnits.push({
+        unit: unitLabel,
+        exam_date: ex.exam_date,
+        title: ex.title
+      });
+    }
+  }
+
+  const hourProfile = formatHourWindow(peakHour);
+
+  return {
+    totalEvents: events.length,
+    loginCount,
+    appOpenCount,
+    downloadCount: downloadEvents.length,
+    previewCount: previewEvents.length,
+    activeDaysCount: uniqueDayStrings.size,
+    peakHour,
+    peakHourLabel: hourProfile.label,
+    suggestedStudyHour: hourProfile.suggestedHour,
+    topDay,
+    downloadedSet: downloadedText,
+    unitEngagement,
+    neglectedExamUnits
+  };
 }
 
 /**
@@ -56,7 +244,6 @@ export function detectScheduleClashes(lessons = [], examAnnouncements = []) {
       const a = validExams[i];
       const b = validExams[j];
       if (a.exam_date !== b.exam_date) continue;
-      // Default 2-hour exam/CAT window clash check
       if (Math.abs(a.startM - b.startM) < 120) {
         examClashes.push({
           id: `clash-ex-${a.id}-${b.id}`,
@@ -73,17 +260,6 @@ export function detectScheduleClashes(lessons = [], examAnnouncements = []) {
     examClashes,
     allClashes: [...lessonClashes, ...examClashes]
   };
-}
-
-function readJsonList(key) {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage?.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
 }
 
 export function getDismissedRecommendationIds() {
@@ -119,10 +295,11 @@ function tokenizeSimple(str) {
 }
 
 /**
- * 4.4 Smart Learning Resource Recommendations with explainable reasons & dismiss control.
+ * 4.4 Smart Learning Resource Recommendations enhanced with personal experience:
+ * boosts undownloaded exam materials & de-prioritizes files already downloaded.
  */
 export function buildSmartRecommendations(
-  { materials = [], assignments = [], examAnnouncements = [] },
+  { materials = [], assignments = [], examAnnouncements = [], experience = null },
   now = new Date(),
   limit = 6
 ) {
@@ -133,19 +310,28 @@ export function buildSmartRecommendations(
   const activeAssignments = assignments.filter(
     (a) => getAssignmentStatus(a, now).label !== "Past due"
   );
+  const downloadedSet = experience?.downloadedSet || new Set();
 
   const scored = [];
   for (const m of materials) {
     if (!m?.id || dismissed.has(m.id)) continue;
     const matHaystack = `${m.title || ""} ${m.unit || ""} ${m.description || ""} ${m.file_name || ""}`.toLowerCase();
-    let score = 1;
+    const alreadyDownloaded =
+      downloadedSet.has(String(m.file_name || "").toLowerCase()) ||
+      downloadedSet.has(String(m.title || "").toLowerCase());
+
+    let score = alreadyDownloaded ? 0 : 2;
     const reasons = [];
 
     for (const ex of upcomingExams) {
       const exTokens = tokenizeSimple(`${ex.unit || ""} ${ex.title || ""}`);
       if (exTokens.some((tok) => matHaystack.includes(tok))) {
-        score += 5;
-        reasons.push(`Exam prep: ${ex.unit || ex.title} (${ex.exam_date})`);
+        score += alreadyDownloaded ? 2 : 7;
+        reasons.push(
+          alreadyDownloaded
+            ? `Downloaded ✓ — revise for ${ex.unit || ex.title} (${ex.exam_date})`
+            : `Not downloaded yet — needed for ${ex.unit || ex.title} (${ex.exam_date})`
+        );
         break;
       }
     }
@@ -153,8 +339,14 @@ export function buildSmartRecommendations(
     for (const asg of activeAssignments) {
       const asgTokens = tokenizeSimple(`${asg.unit || ""} ${asg.title || ""}`);
       if (asgTokens.some((tok) => matHaystack.includes(tok))) {
-        score += 4;
-        reasons.push(`Supports active coursework: ${asg.title}`);
+        score += alreadyDownloaded ? 1 : 5;
+        if (reasons.length === 0) {
+          reasons.push(
+            alreadyDownloaded
+              ? `Downloaded ✓ — review for ${asg.title}`
+              : `Helps with active coursework: ${asg.title}`
+          );
+        }
         break;
       }
     }
@@ -163,18 +355,23 @@ export function buildSmartRecommendations(
       0,
       Math.round((now.getTime() - new Date(m.created_at || now).getTime()) / 86400000)
     );
-    if (ageDays <= 14) {
+    if (ageDays <= 14 && !alreadyDownloaded) {
       score += 2;
-      if (reasons.length === 0) reasons.push("Recently uploaded unit resource");
+      if (reasons.length === 0) reasons.push("New study resource you haven't opened yet");
     }
 
     if (reasons.length === 0) {
-      reasons.push(`Study library resource for ${m.unit || "General Data Science"}`);
+      reasons.push(
+        alreadyDownloaded
+          ? `Already downloaded ✓ (${m.unit || "General"})`
+          : `Study resource for ${m.unit || "General Data Science"}`
+      );
     }
 
     scored.push({
       material: m,
       score,
+      alreadyDownloaded,
       reason: reasons[0]
     });
   }
@@ -184,7 +381,8 @@ export function buildSmartRecommendations(
 }
 
 /**
- * 4.3 Student Study Plan persistence + auto-generated revision slots around classes & exams.
+ * 4.3 Student Study Plan persistence + adaptive auto-suggested revision slots
+ * using learned peak study hours and neglected exam units.
  */
 export function getStudyPlan(admissionNumber) {
   const key = `${STUDY_PLAN_KEY_PREFIX}${String(admissionNumber || "guest").toUpperCase()}`;
@@ -207,7 +405,8 @@ export function generateSmartRevisionSlots(
   lessons = [],
   examAnnouncements = [],
   assignments = [],
-  now = new Date()
+  now = new Date(),
+  experience = null
 ) {
   const suggestions = [];
   const upcomingExams = examAnnouncements
@@ -222,19 +421,37 @@ export function generateSmartRevisionSlots(
     }
   }
 
-  const candidateHours = [8, 10, 14, 16, 19];
-  upcomingExams.forEach((ex, idx) => {
+  const preferredStart =
+    typeof experience?.suggestedStudyHour === "number"
+      ? experience.suggestedStudyHour
+      : 19;
+  const candidateHours = Array.from(new Set([preferredStart, 19, 16, 14, 10, 8]));
+  const neglectedSet = new Set(
+    (experience?.neglectedExamUnits || []).map((n) => n.unit.toLowerCase())
+  );
+
+  // Put exams where the student has 0 downloaded materials first
+  const orderedExams = [...upcomingExams].sort((a, b) => {
+    const aNeg = neglectedSet.has(String(a.unit || a.title || "").toLowerCase()) ? 1 : 0;
+    const bNeg = neglectedSet.has(String(b.unit || b.title || "").toLowerCase()) ? 1 : 0;
+    return bNeg - aNeg;
+  });
+
+  orderedExams.forEach((ex, idx) => {
     const day = WEEKDAYS[idx % WEEKDAYS.length];
     const busySet = busyByDay.get(day) || new Set();
     const freeHour = candidateHours.find((h) => !busySet.has(h)) || 19;
     const pad = (h) => `${String(h).padStart(2, "0")}:00`;
+    const isNeglected = neglectedSet.has(String(ex.unit || ex.title || "").toLowerCase());
     suggestions.push({
       id: `plan-exam-${ex.id}-${idx}`,
       day,
       timeSlot: `${pad(freeHour)} – ${pad(freeHour + 1)}`,
       topic: `Revise ${ex.unit || ex.title}`,
       targetDate: ex.exam_date,
-      source: "Auto-suggested before exam",
+      source: isNeglected
+        ? "Priority: 0 downloads for this exam yet"
+        : `Scheduled near your ${experience?.peakHourLabel || "preferred study"} habit`,
       done: false
     });
   });
@@ -257,9 +474,6 @@ export function generateSmartRevisionSlots(
   return suggestions;
 }
 
-/**
- * 4.1 Free Practice Quiz Bank grounded in DS 1.1 & Data Science Core Units
- */
 const QUIZ_BANK = [
   {
     id: "q-cit1100-1",
@@ -377,9 +591,6 @@ export function recordQuizResult(admissionNumber, correctCount, totalCount) {
   return next;
 }
 
-/**
- * Flagging assistant answer accuracy for Section 8 pilot tracking (free local log + optional feedback).
- */
 export function flagBotAnswer(questionText, botAnswerText) {
   const flags = readJsonList(BOT_FLAG_LOG_KEY);
   const next = [
@@ -402,14 +613,15 @@ export function flagBotAnswer(questionText, botAnswerText) {
 }
 
 /**
- * 4.2 Explainable Student Learning Analytics & Supportive Nudges
+ * 4.2 Explainable Student Learning Analytics learned from logins, app opens & downloads
  */
 export function buildStudentAnalytics({
   admissionNumber,
   assignments = [],
   examAnnouncements = [],
   materials = [],
-  studyPlan = []
+  studyPlan = [],
+  experience = null
 }, now = new Date()) {
   const upcomingExams = examAnnouncements.filter(
     (ex) => getExamStatus(ex, now).label !== "Completed"
@@ -425,12 +637,30 @@ export function buildStudentAnalytics({
   const completedTasks = studyPlan.filter((t) => t.done).length;
 
   const nudges = [];
+
+  if (experience && experience.totalEvents > 0) {
+    nudges.push({
+      tone: "upcoming",
+      title: `Learned habit: ${experience.peakHourLabel}${experience.topDay ? ` · most active on ${experience.topDay}` : ""}`,
+      detail: `Learned from ${experience.loginCount} sign-in(s), ${experience.appOpenCount} app open(s), and ${experience.downloadCount} material download(s) across ${experience.activeDaysCount} active day(s). Auto-suggested study slots now adapt to this window.`
+    });
+  }
+
+  if (experience?.neglectedExamUnits?.length > 0) {
+    const firstGap = experience.neglectedExamUnits[0];
+    nudges.push({
+      tone: "live",
+      title: `Study gap spotted: ${firstGap.unit}`,
+      detail: `Your exam on ${firstGap.exam_date} is approaching and we haven't seen you download or preview notes for this unit yet.`
+    });
+  }
+
   if (upcomingExams.length > 0) {
     const nextEx = upcomingExams[0];
     nudges.push({
       tone: "soon",
       title: `Next exam focus: ${nextEx.unit || nextEx.title}`,
-      detail: `Scheduled for ${nextEx.exam_date} at ${String(nextEx.start_time || "").slice(0, 5)} (${nextEx.venue || "Venue TBA"}). Use the Practice Quiz & Materials recommendations to revise.`
+      detail: `Scheduled for ${nextEx.exam_date} at ${String(nextEx.start_time || "").slice(0, 5)} (${nextEx.venue || "Venue TBA"}). Use the Practice Quiz & Materials recommendations below.`
     });
   }
   if (dueSoonAssignments.length > 0) {
@@ -443,14 +673,14 @@ export function buildStudentAnalytics({
   if (studyPlan.length === 0) {
     nudges.push({
       tone: "upcoming",
-      title: "Build your personal revision week",
-      detail: "Click 'Auto-Suggest Exam Study Slots' below to map free hours between your classes and exams."
+      title: "Build your adaptive revision week",
+      detail: "Click 'Auto-Suggest Slots' below to generate revision blocks tailored to your learned study hours and uncovered exam units."
     });
   } else if (completedTasks < studyPlan.length) {
     nudges.push({
       tone: "upcoming",
       title: `${studyPlan.length - completedTasks} study block${studyPlan.length - completedTasks === 1 ? "" : "s"} remaining in your plan`,
-      detail: "Check off each study block as you finish to track your revision consistency."
+      detail: "Check off each study block as you finish to keep your consistency growing."
     });
   }
 
@@ -466,7 +696,7 @@ export function buildStudentAnalytics({
 }
 
 /**
- * 4.5 Administrative Insights & Review Theme Clustering (Aggregated, Privacy-Conscious)
+ * 4.5 Administrative Insights & Review Theme Clustering
  */
 export function buildAdminInsights({
   usageLogs = [],
@@ -485,7 +715,6 @@ export function buildAdminInsights({
     (u) => u.event_type === "login" || u.event_type === "app_open"
   );
 
-  // Top downloaded items
   const dlCounts = new Map();
   for (const log of downloadLogs) {
     const key = String(log.details || "Unknown file").trim();
@@ -496,7 +725,6 @@ export function buildAdminInsights({
     .slice(0, 5)
     .map(([name, count]) => ({ name, count }));
 
-  // Cluster recurring themes from Student Reviews
   const THEME_RULES = [
     { label: "Timetable / Venue Changes", regex: /\b(timetable|venue|room|rc\d+|schedule|time|clash|reschedule|cancel)\b/i },
     { label: "Course Materials & Files", regex: /\b(material|notes|slides|pdf|download|upload|link|unit)\b/i },

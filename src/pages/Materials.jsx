@@ -7,9 +7,11 @@ import {
   listAssignments,
   listExamAnnouncements,
   listMaterials,
+  listMyExperienceLogs,
   listUnits
 } from "../services/portalApi";
 import {
+  analyzeStudentExperience,
   buildSmartRecommendations,
   dismissRecommendation,
   restoreRecommendations
@@ -28,6 +30,7 @@ export default function Materials({ profile }) {
   const [materials, setMaterials] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [examNotices, setExamNotices] = useState([]);
+  const [experienceEvents, setExperienceEvents] = useState([]);
   const [recVersion, setRecVersion] = useState(0);
   const [selectedUnitKey, setSelectedUnitKey] = useState(null); // null = show units first; "ALL" = all materials; or unit.name.toLowerCase()
   const [unitQuery, setUnitQuery] = useState("");
@@ -43,28 +46,42 @@ export default function Materials({ profile }) {
       listUnits(),
       listMaterials(),
       listAssignments(),
-      listExamAnnouncements()
-    ]).then(([unitsRes, materialsRes, asgRes, examRes]) => {
+      listExamAnnouncements(),
+      profile?.admission_number
+        ? listMyExperienceLogs(profile.admission_number)
+        : Promise.resolve({ data: [] })
+    ]).then(([unitsRes, materialsRes, asgRes, examRes, expRes]) => {
       setUnitsList(unitsRes.data || []);
       setMaterials(materialsRes.data || []);
       setAssignments(asgRes.data || []);
       setExamNotices(examRes.data || []);
+      setExperienceEvents(expRes?.data || []);
       const err = materialsRes.error || unitsRes.error;
       if (err) setErrorMsg(err.message);
       setLoading(false);
     });
-  }, []);
+  }, [profile?.admission_number]);
 
   usePortalRefresh(loadMaterialsData);
+
+  const experience = useMemo(
+    () =>
+      analyzeStudentExperience(
+        experienceEvents,
+        { materials, examAnnouncements: examNotices },
+        new Date()
+      ),
+    [experienceEvents, materials, examNotices]
+  );
 
   const recommendations = useMemo(
     () =>
       buildSmartRecommendations(
-        { materials, assignments, examAnnouncements: examNotices },
+        { materials, assignments, examAnnouncements: examNotices, experience },
         new Date(),
         4
       ),
-    [materials, assignments, examNotices, recVersion]
+    [materials, assignments, examNotices, experience, recVersion]
   );
 
   const unitGroups = useMemo(

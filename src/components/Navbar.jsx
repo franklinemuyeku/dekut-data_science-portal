@@ -72,7 +72,6 @@ export default function Navbar({ profile }) {
       <nav>
         <NavLink to="/dashboard">{t("navHome", lang)}</NavLink>
         <NavLink to="/timetable">{t("navTimetable", lang)}</NavLink>
-        <NavLink to="/study-hub">{t("navStudyHub", lang)}</NavLink>
         <NavLink to="/assignments">{t("navAssignments", lang)}</NavLink>
         <NavLink to="/exams">{t("navExams", lang)}</NavLink>
         <NavLink to="/materials">{t("navMaterials", lang)}</NavLink>
