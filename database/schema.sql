@@ -1994,3 +1994,157 @@ revoke all on function public.admin_update_exam_announcement(text, text, uuid, t
 grant execute on function public.admin_update_exam_announcement(text, text, uuid, text, text, text, date, time, text, text) to anon, authenticated;
 revoke all on function public.portal_list_my_reviews(text) from public;
 grant execute on function public.portal_list_my_reviews(text) to anon, authenticated;
+
+-- Student profile pictures (immediately active on upload; admin can refute/delete & alert student).
+create table if not exists public.student_profile_photos (
+  admission_number text primary key,
+  full_name text not null default '',
+  photo_path text,
+  status text not null default 'active' check (status in ('active', 'rejected')),
+  rejection_reason text,
+  rejected_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.student_profile_photos enable row level security;
+grant select on table public.student_profile_photos to anon, authenticated;
+
+drop policy if exists "anyone reads active profile photos" on public.student_profile_photos;
+create policy "anyone reads active profile photos" on public.student_profile_photos
+for select to anon, authenticated using (true);
+
+create or replace function public.portal_get_my_profile_photo(p_admission text)
+returns setof public.student_profile_photos
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.student_profile_photos
+  where admission_number = upper(trim(coalesce(p_admission, '')))
+  limit 1;
+$$;
+
+create or replace function public.upsert_my_profile_photo(
+  p_admission text,
+  p_full_name text default '',
+  p_photo_path text default ''
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_admission text;
+  clean_path text;
+  old_path text;
+begin
+  clean_admission := upper(trim(coalesce(p_admission, '')));
+  if clean_admission !~ '^C041-01-[0-9]{4}/[0-9]{4}$' then
+    raise exception 'Valid student admission number required.';
+  end if;
+
+  clean_path := nullif(trim(coalesce(p_photo_path, '')), '');
+  if clean_path is null then
+    raise exception 'Profile photo file path is required.';
+  end if;
+
+  select photo_path into old_path
+  from public.student_profile_photos
+  where admission_number = clean_admission;
+
+  insert into public.student_profile_photos (
+    admission_number,
+    full_name,
+    photo_path,
+    status,
+    rejection_reason,
+    rejected_at,
+    updated_at
+  )
+  values (
+    clean_admission,
+    trim(coalesce(p_full_name, '')),
+    clean_path,
+    'active',
+    null,
+    null,
+    now()
+  )
+  on conflict (admission_number) do update set
+    full_name = coalesce(nullif(trim(excluded.full_name), ''), public.student_profile_photos.full_name),
+    photo_path = excluded.photo_path,
+    status = 'active',
+    rejection_reason = null,
+    rejected_at = null,
+    updated_at = now();
+
+  return old_path;
+end;
+$$;
+
+create or replace function public.admin_list_profile_photos(p_email text, p_admission text)
+returns setof public.student_profile_photos
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can view all student profile photos.';
+  end if;
+  return query
+  select *
+  from public.student_profile_photos
+  where status = 'active' and photo_path is not null
+  order by updated_at desc;
+end;
+$$;
+
+create or replace function public.admin_reject_profile_photo(
+  p_email text,
+  p_admission text,
+  p_student_admission text,
+  p_reason text default 'Improper or irrelevant profile photo — please upload a clear personal photo.'
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_student text;
+  old_path text;
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can remove student profile photos.';
+  end if;
+
+  clean_student := upper(trim(coalesce(p_student_admission, '')));
+  select photo_path into old_path
+  from public.student_profile_photos
+  where admission_number = clean_student;
+
+  update public.student_profile_photos
+  set
+    photo_path = null,
+    status = 'rejected',
+    rejection_reason = coalesce(nullif(trim(coalesce(p_reason, '')), ''), 'Improper or irrelevant profile photo — please upload a clear personal photo.'),
+    rejected_at = now(),
+    updated_at = now()
+  where admission_number = clean_student;
+
+  return old_path;
+end;
+$$;
+
+revoke all on function public.portal_get_my_profile_photo(text) from public;
+grant execute on function public.portal_get_my_profile_photo(text) to anon, authenticated;
+revoke all on function public.upsert_my_profile_photo(text, text, text) from public;
+grant execute on function public.upsert_my_profile_photo(text, text, text) to anon, authenticated;
+revoke all on function public.admin_list_profile_photos(text, text) from public;
+grant execute on function public.admin_list_profile_photos(text, text) to anon, authenticated;
+revoke all on function public.admin_reject_profile_photo(text, text, text, text) from public;
+grant execute on function public.admin_reject_profile_photo(text, text, text, text) to anon, authenticated;

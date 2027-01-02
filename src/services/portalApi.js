@@ -21,6 +21,7 @@ import {
   getLocalDateString,
   isAdminAdmission,
   isAdminIdentity,
+  isImageFileName,
   isValidDataScienceAdmission,
   isValidEnteredName,
   normalizeAdmissionNumber,
@@ -297,7 +298,8 @@ const initialDemoState = () => ({
       signed_url: null,
       created_at: new Date().toISOString()
     }
-  ]
+  ],
+  student_profile_photos: []
 });
 
 let demoState = initialDemoState();
@@ -2296,4 +2298,302 @@ export async function updateFestiveSettings(nextSettings) {
   }
 
   return { data: clean, error: null };
+}
+
+const DEMO_PROFILE_PHOTOS_KEY = "dsa_demo_profile_photos_v1";
+const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function readLocalProfilePhotosMap() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage?.getItem(DEMO_PROFILE_PHOTOS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalProfilePhotosMap(map) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage?.setItem(DEMO_PROFILE_PHOTOS_KEY, JSON.stringify(map || {}));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function getMyProfilePhoto(admissionNumber) {
+  const cleanAdmission = normalizeAdmissionNumber(admissionNumber);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return { data: null, error: null };
+  }
+
+  if (supabase) {
+    if (isDeviceOffline()) {
+      const snap = loadOfflineSnapshot(`profile_photo_${cleanAdmission}`);
+      if (snap) {
+        if (snap.status === "active" && snap.photo_path) {
+          const cached = await readOfflineCachedDocument({
+            id: `avatar-${cleanAdmission}`,
+            file_path: snap.photo_path
+          });
+          if (cached?.url) snap.signed_url = cached.url;
+        }
+        return { data: snap, error: null, offline: true };
+      }
+    }
+
+    try {
+      const { data, error } = await supabase.rpc("portal_get_my_profile_photo", {
+        p_admission: cleanAdmission
+      });
+      if (!error) {
+        const row = Array.isArray(data) ? data[0] || null : data || null;
+        if (row?.status === "active" && row?.photo_path) {
+          const { data: signed } = await supabase.storage
+            .from("materials")
+            .createSignedUrl(row.photo_path, 3600);
+          if (signed?.signedUrl) {
+            row.signed_url = signed.signedUrl;
+            cacheOfflineDocument(
+              { id: `avatar-${cleanAdmission}`, file_path: row.photo_path, file_name: "avatar.jpg" },
+              signed.signedUrl
+            );
+          }
+        }
+        if (row) saveOfflineSnapshot(`profile_photo_${cleanAdmission}`, row);
+        return { data: row, error: null };
+      }
+      if (isLikelyNetworkError(error)) {
+        const snap = loadOfflineSnapshot(`profile_photo_${cleanAdmission}`);
+        if (snap) return { data: snap, error: null, offline: true };
+      }
+    } catch {
+      const snap = loadOfflineSnapshot(`profile_photo_${cleanAdmission}`);
+      if (snap) return { data: snap, error: null, offline: true };
+    }
+  }
+
+  const localMap = readLocalProfilePhotosMap();
+  const entry =
+    demoState.student_profile_photos.find((p) => p.admission_number === cleanAdmission) ||
+    localMap[cleanAdmission] ||
+    null;
+  return { data: entry, error: null };
+}
+
+export async function uploadMyProfilePhoto(file, profile) {
+  const cleanAdmission = normalizeAdmissionNumber(profile?.admission_number);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return { error: { message: "Sign in with a valid Data Science admission number first." } };
+  }
+  if (!file) {
+    return { error: { message: "Choose an image file first." } };
+  }
+  const isImg =
+    String(file.type || "").toLowerCase().startsWith("image/") || isImageFileName(file.name);
+  if (!isImg) {
+    return { error: { message: "Only image files (JPG, PNG, WEBP, GIF) are allowed for profile photos." } };
+  }
+  if (file.size > MAX_PROFILE_PHOTO_BYTES) {
+    return { error: { message: "Profile photo must be 5 MB or smaller." } };
+  }
+
+  const fullName =
+    String(profile?.full_name || "").trim() ||
+    findSeededStudent(cleanAdmission)?.full_name ||
+    String(profile?.first_name || "").trim();
+
+  if (supabase) {
+    const safeAdm = cleanAdmission.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = `profile-photos/${safeAdm}-${crypto.randomUUID()}-${safeName}`;
+
+    const { error: uploadError } = await supabase.storage.from("materials").upload(path, file);
+    if (uploadError) return { error: uploadError };
+
+    const { data: oldPath, error: rpcError } = await supabase.rpc("upsert_my_profile_photo", {
+      p_admission: cleanAdmission,
+      p_full_name: fullName,
+      p_photo_path: path
+    });
+
+    if (rpcError) {
+      await supabase.storage.from("materials").remove([path]);
+      const msg = String(rpcError.message || "");
+      const missingRpc =
+        rpcError.code === "PGRST202" ||
+        rpcError.code === "42883" ||
+        /student_profile_photos|upsert_my_profile_photo/i.test(msg);
+      if (!missingRpc) return { error: rpcError };
+    } else {
+      if (oldPath && oldPath !== path) {
+        await supabase.storage.from("materials").remove([oldPath]);
+      }
+      const { data: signed } = await supabase.storage
+        .from("materials")
+        .createSignedUrl(path, 3600);
+      const nextRow = {
+        admission_number: cleanAdmission,
+        full_name: fullName,
+        photo_path: path,
+        signed_url: signed?.signedUrl || null,
+        status: "active",
+        rejection_reason: null,
+        rejected_at: null,
+        updated_at: new Date().toISOString()
+      };
+      saveOfflineSnapshot(`profile_photo_${cleanAdmission}`, nextRow);
+      if (signed?.signedUrl) {
+        cacheOfflineDocument(
+          { id: `avatar-${cleanAdmission}`, file_path: path, file_name: file.name },
+          signed.signedUrl
+        );
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+      }
+      return { data: nextRow, error: null };
+    }
+  }
+
+  try {
+    const dataUrl = await fileToDataUrl(file);
+    const nextRow = {
+      admission_number: cleanAdmission,
+      full_name: fullName,
+      photo_path: `local/${cleanAdmission}`,
+      signed_url: dataUrl,
+      status: "active",
+      rejection_reason: null,
+      rejected_at: null,
+      updated_at: new Date().toISOString()
+    };
+    demoState.student_profile_photos = [
+      nextRow,
+      ...demoState.student_profile_photos.filter((p) => p.admission_number !== cleanAdmission)
+    ];
+    const map = readLocalProfilePhotosMap();
+    map[cleanAdmission] = nextRow;
+    writeLocalProfilePhotosMap(map);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+    }
+    return { data: nextRow, error: null };
+  } catch (err) {
+    return { error: { message: err?.message || "Could not save profile photo." } };
+  }
+}
+
+export async function listAllProfilePhotos() {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { data: [], error: authError };
+
+  if (supabase) {
+    const { data, error } = await supabase.rpc("admin_list_profile_photos", {
+      p_email: admin.email,
+      p_admission: admin.admission_number
+    });
+    if (!error) {
+      const rows = data || [];
+      const enriched = await Promise.all(
+        rows.map(async (item) => {
+          if (!item.photo_path) return item;
+          const { data: signed } = await supabase.storage
+            .from("materials")
+            .createSignedUrl(item.photo_path, 3600);
+          return { ...item, signed_url: signed?.signedUrl || null };
+        })
+      );
+      return { data: enriched, error: null };
+    }
+    const msg = String(error.message || "");
+    const missingRpc =
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /student_profile_photos|admin_list_profile_photos/i.test(msg);
+    if (!missingRpc) return { data: [], error };
+  }
+
+  const map = readLocalProfilePhotosMap();
+  const merged = [...Object.values(map)];
+  for (const item of demoState.student_profile_photos) {
+    if (!merged.some((x) => x.admission_number === item.admission_number)) {
+      merged.push(item);
+    }
+  }
+  return {
+    data: merged.filter((p) => p.status === "active" && (p.signed_url || p.photo_path)),
+    error: null
+  };
+}
+
+export async function rejectStudentProfilePhoto(
+  photoRecord,
+  reason = "Improper or irrelevant profile photo — please upload a clear personal photo."
+) {
+  const { admin, error: authError } = requireAdminProfile();
+  if (authError) return { error: authError };
+  const studentAdm = normalizeAdmissionNumber(photoRecord?.admission_number);
+  if (!studentAdm) return { error: { message: "Missing student admission number." } };
+
+  const cleanReason =
+    String(reason || "").trim() ||
+    "Improper or irrelevant profile photo — please upload a clear personal photo.";
+
+  if (supabase) {
+    const { data: oldPath, error } = await supabase.rpc("admin_reject_profile_photo", {
+      p_email: admin.email,
+      p_admission: admin.admission_number,
+      p_student_admission: studentAdm,
+      p_reason: cleanReason
+    });
+    if (!error) {
+      const toRemove = oldPath || photoRecord?.photo_path;
+      if (toRemove) {
+        await supabase.storage.from("materials").remove([toRemove]);
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+      }
+      return { error: null };
+    }
+    const msg = String(error.message || "");
+    const missingRpc =
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /student_profile_photos|admin_reject_profile_photo/i.test(msg);
+    if (!missingRpc) return { error };
+  }
+
+  const rejectedRow = {
+    admission_number: studentAdm,
+    full_name: photoRecord?.full_name || "",
+    photo_path: null,
+    signed_url: null,
+    status: "rejected",
+    rejection_reason: cleanReason,
+    rejected_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  demoState.student_profile_photos = [
+    rejectedRow,
+    ...demoState.student_profile_photos.filter((p) => p.admission_number !== studentAdm)
+  ];
+  const map = readLocalProfilePhotosMap();
+  map[studentAdm] = rejectedRow;
+  writeLocalProfilePhotosMap(map);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+  }
+  return { error: null };
 }

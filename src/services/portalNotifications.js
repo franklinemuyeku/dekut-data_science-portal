@@ -876,3 +876,37 @@ export async function checkReviewedStudentFeedbackAlerts(myReviews = [], admissi
   }
   return newlyReviewed;
 }
+
+export async function checkRejectedProfilePhotoAlert(photoRecord, admissionNumber = "") {
+  if (
+    typeof window === "undefined" ||
+    !admissionNumber ||
+    !photoRecord ||
+    photoRecord.status !== "rejected"
+  ) {
+    return false;
+  }
+  const cleanAdm = String(admissionNumber).trim().toUpperCase();
+  const stamp = String(photoRecord.rejected_at || photoRecord.updated_at || "rejected");
+  const seenKey = `dsa_seen_rejected_photo_v1_${cleanAdm}`;
+  try {
+    if (window.localStorage?.getItem(seenKey) === stamp) {
+      return false;
+    }
+    window.localStorage?.setItem(seenKey, stamp);
+  } catch {
+    // Continue to notify even if storage fails.
+  }
+
+  await showPortalNotification({
+    title: "Profile photo removed by Admin",
+    body: `${
+      photoRecord.rejection_reason ||
+      "Your profile picture was deemed irrelevant. Please upload a clear personal photo."
+    }`,
+    tag: `photo-rejected-${cleanAdm}`,
+    to: "/dashboard",
+    renotify: true
+  });
+  return true;
+}

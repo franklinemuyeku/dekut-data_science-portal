@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  getMyProfilePhoto,
   listAnnouncements,
   listAssignments,
   listExamAnnouncements,
   listLessons,
   listMaterials,
-  listTimelinePosts
+  listTimelinePosts,
+  uploadMyProfilePhoto
 } from "../services/portalApi";
 import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { CAMPUS_PHOTOS } from "../utils/campusPhotos";
@@ -34,6 +36,10 @@ export default function Dashboard({ profile }) {
   const [examNotices, setExamNotices] = useState([]);
   const [materialsCount, setMaterialsCount] = useState(0);
   const [timelineCount, setTimelineCount] = useState(0);
+  const [photoRecord, setPhotoRecord] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState(null);
+  const photoInputRef = useRef(null);
   const [heroIndex, setHeroIndex] = useState(() => Math.floor(Math.random() * CAMPUS_PHOTOS.length));
   const [now, setNow] = useState(() => new Date());
 
@@ -50,7 +56,10 @@ export default function Dashboard({ profile }) {
     listExamAnnouncements().then(({ data }) => setExamNotices(data || []));
     listMaterials().then(({ data }) => setMaterialsCount((data || []).length));
     listTimelinePosts().then(({ data }) => setTimelineCount((data || []).length));
-  }, []);
+    if (profile?.admission_number) {
+      getMyProfilePhoto(profile.admission_number).then(({ data }) => setPhotoRecord(data || null));
+    }
+  }, [profile?.admission_number]);
 
   usePortalRefresh(loadDashboard);
 
@@ -98,6 +107,29 @@ export default function Dashboard({ profile }) {
     profile?.first_name ||
     profile?.admission_number ||
     "Student";
+  const avatarInitials = fullStudentName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join("") || "DS";
+  const activePhotoUrl =
+    photoRecord?.status === "active" && photoRecord?.signed_url ? photoRecord.signed_url : null;
+
+  async function handlePhotoSelected(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPhotoMsg(null);
+    setPhotoBusy(true);
+    const { data, error } = await uploadMyProfilePhoto(file, profile);
+    setPhotoBusy(false);
+    if (error) {
+      setPhotoMsg({ type: "error", text: error.message });
+    } else {
+      setPhotoRecord(data);
+      setPhotoMsg({ type: "success", text: "Profile photo updated and active on your dashboard!" });
+    }
+  }
 
   function renderFeaturedLine() {
     if (!featuredLesson) {
@@ -137,6 +169,31 @@ export default function Dashboard({ profile }) {
           backgroundImage: `linear-gradient(115deg, rgba(13, 46, 25, 0.72), rgba(20, 83, 45, 0.44) 60%, rgba(20, 83, 45, 0.24)), url(${heroPhoto.src})`
         }}
       >
+        <div className="welcome-avatar-col">
+          <div className="welcome-avatar-frame" title={fullStudentName}>
+            {activePhotoUrl ? (
+              <img src={activePhotoUrl} alt={`${fullStudentName} profile`} className="welcome-avatar-img" />
+            ) : (
+              <span className="welcome-avatar-fallback">{avatarInitials}</span>
+            )}
+          </div>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-file"
+            onChange={handlePhotoSelected}
+          />
+          <button
+            type="button"
+            className="welcome-avatar-btn"
+            disabled={photoBusy}
+            onClick={() => photoInputRef.current?.click()}
+          >
+            {photoBusy ? "Uploading…" : activePhotoUrl ? "Change Photo" : "Upload Photo"}
+          </button>
+        </div>
+
         <div className="welcome-content">
           <div className="welcome-meta-row">
             <p className="eyebrow light" style={{ marginBottom: 0 }}>
@@ -169,6 +226,17 @@ export default function Dashboard({ profile }) {
               {materialsCount} {materialsCount === 1 ? "material" : "materials"}
             </span>
           </div>
+          {photoMsg && (
+            <p className="welcome-photo-feedback">
+              {photoMsg.type === "error" ? `⚠ ${photoMsg.text}` : `✓ ${photoMsg.text}`}
+            </p>
+          )}
+          {photoRecord?.status === "rejected" && (
+            <div className="welcome-photo-rejected" role="alert">
+              <strong>⚠ Profile photo removed by Admin:</strong>{" "}
+              {photoRecord.rejection_reason || "Improper or irrelevant photo. Please upload a clear personal photo."}
+            </div>
+          )}
         </div>
         <div className="welcome-day-box" aria-hidden="true">
           <span>{reminderDay.slice(0, 3).toUpperCase()}</span>

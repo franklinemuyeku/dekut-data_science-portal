@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import {
+  getMyProfilePhoto,
   getPortalSession,
   isLiveSupabase,
   listAnnouncements,
@@ -15,6 +16,7 @@ import {
 } from "./services/portalApi";
 import {
   checkPortalRemindersNow,
+  checkRejectedProfilePhotoAlert,
   checkReviewedStudentFeedbackAlerts,
   enablePortalNotifications,
   ensureWebPushSubscription,
@@ -54,6 +56,7 @@ export default function App() {
     lastSyncedAt: null
   }));
   const [reviewedAlert, setReviewedAlert] = useState(null);
+  const [rejectedPhotoAlert, setRejectedPhotoAlert] = useState(null);
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const navigate = useNavigate();
 
@@ -93,13 +96,22 @@ export default function App() {
     });
 
     if (profile?.admission_number && !isAdminAdmission(profile.admission_number)) {
-      const { data: myReviews } = await listMyReviews(profile.admission_number);
+      const [{ data: myReviews }, { data: myPhoto }] = await Promise.all([
+        listMyReviews(profile.admission_number),
+        getMyProfilePhoto(profile.admission_number)
+      ]);
       const newlyReviewed = await checkReviewedStudentFeedbackAlerts(
         myReviews || [],
         profile.admission_number
       );
       if (newlyReviewed.length > 0) {
         setReviewedAlert(newlyReviewed[0]);
+      }
+      if (myPhoto?.status === "rejected") {
+        setRejectedPhotoAlert(myPhoto);
+        await checkRejectedProfilePhotoAlert(myPhoto, profile.admission_number);
+      } else {
+        setRejectedPhotoAlert(null);
       }
     }
   }, [profile?.admission_number]);
@@ -193,6 +205,30 @@ export default function App() {
         </div>
       )}
       <FestiveGreeting profile={profile} />
+      {isAuthenticated && rejectedPhotoAlert && (
+        <div className="photo-rejection-banner" role="alert">
+          <span>
+            <strong>Profile Photo Action Needed:</strong> Your profile picture was removed by the administrator (
+            {rejectedPhotoAlert.rejection_reason || "Deemed irrelevant — please upload a proper personal photo"}).
+          </span>
+          <div className="pwa-banner-actions">
+            <button
+              type="button"
+              className="button small"
+              onClick={() => navigate("/dashboard")}
+            >
+              Change Profile Photo
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setRejectedPhotoAlert(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {isAuthenticated && reviewedAlert && (
         <div className="review-alert-banner" role="alert">
           <span>

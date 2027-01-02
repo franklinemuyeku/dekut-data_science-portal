@@ -17,12 +17,14 @@ import {
   listAssignments,
   listExamAnnouncements,
   listLessons,
+  listAllProfilePhotos,
   listMaterials,
   listStudentReviews,
   listTimelinePosts,
   listUnits,
   listUsageLogs,
   markStudentReviewStatus,
+  rejectStudentProfilePhoto,
   removeAnnouncement,
   removeAssignment,
   removeExamAnnouncement,
@@ -134,6 +136,8 @@ export default function Admin() {
   const [notices, setNotices] = useState([]);
   const [examNotices, setExamNotices] = useState([]);
   const [timelinePosts, setTimelinePosts] = useState([]);
+  const [profilePhotos, setProfilePhotos] = useState([]);
+  const [photoModStatus, setPhotoModStatus] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [studentCount, setStudentCount] = useState(0);
   const [pushDevices, setPushDevices] = useState(0);
@@ -152,7 +156,8 @@ export default function Admin() {
       studentsRes,
       usageRes,
       pushRes,
-      festiveRes
+      festiveRes,
+      photosRes
     ] = await Promise.all([
       listLessons(),
       listUnits(),
@@ -165,7 +170,8 @@ export default function Admin() {
       listApprovedStudents(),
       listUsageLogs(),
       getPushSubscriberCount(),
-      fetchFestiveSettings()
+      fetchFestiveSettings(),
+      listAllProfilePhotos()
     ]);
     setLessons(lessonsRes.data || []);
     setUnits(unitsRes.data || []);
@@ -181,6 +187,7 @@ export default function Admin() {
     if (festiveRes?.data) {
       setFestiveSettings(festiveRes.data);
     }
+    setProfilePhotos(photosRes?.data || []);
 
     const firstError =
       lessonsRes.error ||
@@ -704,6 +711,27 @@ export default function Admin() {
     }
   }
 
+  async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
   return (
     <main className="page">
       <header className="page-head">
@@ -795,7 +823,28 @@ export default function Admin() {
             {HOLIDAY_SELECT_OPTIONS.filter((opt) => opt.id !== "auto").map((opt) => {
               const info = HOLIDAY_THEMES[opt.id];
               const isSelected = festiveSettings.enabled && festiveSettings.holidayKey === opt.id;
-              return (
+              async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  return (
                 <button
                   key={opt.id}
                   type="button"
@@ -949,7 +998,28 @@ export default function Admin() {
               <option value="">-- Choose a unit to fill title --</option>
               {units.map((u) => {
                 const label = getUnitLabel(u);
-                return (
+                async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  return (
                   <option key={u.id} value={label}>
                     {label}
                   </option>
@@ -1050,7 +1120,28 @@ export default function Admin() {
                   <option value="">General / No specific unit</option>
                   {units.map((u) => {
                     const label = getUnitLabel(u);
-                    return (
+                    async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  return (
                       <option key={u.id} value={label}>
                         {label}
                       </option>
@@ -1305,7 +1396,28 @@ export default function Admin() {
               <option value="">-- Choose a unit (optional) --</option>
               {units.map((u) => {
                 const label = getUnitLabel(u);
-                return (
+                async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  return (
                   <option key={u.id} value={label}>
                     {label}
                   </option>
@@ -1378,7 +1490,28 @@ export default function Admin() {
                     )}
                   {units.map((u) => {
                     const label = getUnitLabel(u);
-                    return (
+                    async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  return (
                       <option key={u.id} value={label}>
                         {label}
                       </option>
@@ -1618,7 +1751,28 @@ export default function Admin() {
                   m.unit_id === u.id ||
                   (m.unit || "").trim().toLowerCase() === u.name.trim().toLowerCase()
               ).length;
-              return (
+              async function handleRefuteProfilePhoto(photoItem) {
+    const customReason = window.prompt(
+      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
+      "Improper or irrelevant profile photo — please upload a clear personal photo."
+    );
+    if (customReason === null) return;
+    setPhotoModStatus(null);
+    setBusy(`photo_${photoItem.admission_number}`);
+    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
+    setBusy("");
+    if (error) {
+      setPhotoModStatus({ type: "error", text: error.message });
+    } else {
+      setPhotoModStatus({
+        type: "success",
+        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
+      });
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  return (
                 <div className="manage-row" key={u.id}>
                   <div>
                     <b>
@@ -1797,6 +1951,59 @@ export default function Admin() {
                   Delete
                 </button>
               </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section id="profile-photos-moderation" className="panel table-panel">
+        <div className="panel-title">
+          <div>
+            <h2>Student profile pictures ({profilePhotos.length})</h2>
+            <small className="muted">
+              Uploaded photos go live immediately. Review them below and refute/delete any irrelevant photo to alert the student to change it.
+            </small>
+          </div>
+          <button
+            type="button"
+            className="button button-outline small"
+            onClick={() => loadAll({ preserveSuccess: true })}
+          >
+            Refresh
+          </button>
+        </div>
+        {photoModStatus && <p className={photoModStatus.type}>{photoModStatus.text}</p>}
+        {profilePhotos.length === 0 ? (
+          <p className="muted">No student profile pictures uploaded yet.</p>
+        ) : (
+          <div className="admin-photo-grid">
+            {profilePhotos.map((p) => (
+              <article className="admin-photo-card" key={p.admission_number}>
+                {p.signed_url ? (
+                  <a href={p.signed_url} target="_blank" rel="noreferrer">
+                    <img
+                      src={p.signed_url}
+                      alt={p.full_name || p.admission_number}
+                      className="admin-photo-thumb"
+                    />
+                  </a>
+                ) : (
+                  <div className="admin-photo-thumb placeholder">No preview</div>
+                )}
+                <div className="admin-photo-meta">
+                  <b>{p.full_name || "Student"}</b>
+                  <small>{p.admission_number}</small>
+                  <small>Updated {new Date(p.updated_at).toLocaleString()}</small>
+                </div>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy === `photo_${p.admission_number}`}
+                  onClick={() => handleRefuteProfilePhoto(p)}
+                >
+                  {busy === `photo_${p.admission_number}` ? "Removing…" : "Refute & Alert Student"}
+                </button>
+              </article>
             ))}
           </div>
         )}
