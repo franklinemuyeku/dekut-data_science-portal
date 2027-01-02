@@ -65,6 +65,7 @@ export default function Navbar({ profile }) {
         <NavLink to="/timeline">Timeline</NavLink>
         <NavLink to="/announcements">Notices</NavLink>
         <NavLink to="/feedback">Write to Admin</NavLink>
+        <NavLink to="/profile">Profile</NavLink>
         {isMainAdmin && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="topbar-actions">
@@ -112,9 +113,9 @@ export default function Navbar({ profile }) {
             {pwaState.alertsEnabled ? "🔔 Alerts On" : "🔕 Enable Alerts"}
           </button>
         )}
-        <span className="role-chip" title={profile?.email}>
+        <NavLink className="role-chip" to="/profile" title="Open my student profile & account">
           {isMainAdmin ? "ADMIN" : "STUDENT"} · {profile?.admission_number}
-        </span>
+        </NavLink>
         <button className="button button-outline small" onClick={signOut}>
           Sign out
         </button>

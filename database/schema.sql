@@ -2148,3 +2148,109 @@ revoke all on function public.admin_list_profile_photos(text, text) from public;
 grant execute on function public.admin_list_profile_photos(text, text) to anon, authenticated;
 revoke all on function public.admin_reject_profile_photo(text, text, text, text) from public;
 grant execute on function public.admin_reject_profile_photo(text, text, text, text) to anon, authenticated;
+
+-- Personal student account details keyed by admission number (phone, hostel/location, bio, etc.).
+create table if not exists public.student_accounts (
+  admission_number text primary key,
+  full_name text not null default '',
+  email text not null default '',
+  phone_number text not null default '',
+  location text not null default '',
+  year_of_study text not null default '',
+  campus_group text not null default '',
+  emergency_contact text not null default '',
+  bio text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.student_accounts enable row level security;
+grant select on table public.student_accounts to anon, authenticated;
+
+drop policy if exists "anyone reads own student account" on public.student_accounts;
+create policy "anyone reads own student account" on public.student_accounts
+for select to anon, authenticated using (true);
+
+create or replace function public.portal_get_student_account(p_admission text)
+returns setof public.student_accounts
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.student_accounts
+  where admission_number = upper(trim(coalesce(p_admission, '')))
+  limit 1;
+$$;
+
+create or replace function public.upsert_student_account(
+  p_admission text,
+  p_full_name text default '',
+  p_email text default '',
+  p_phone_number text default '',
+  p_location text default '',
+  p_year_of_study text default '',
+  p_campus_group text default '',
+  p_emergency_contact text default '',
+  p_bio text default ''
+)
+returns setof public.student_accounts
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_admission text;
+begin
+  clean_admission := upper(trim(coalesce(p_admission, '')));
+  if clean_admission !~ '^C041-01-[0-9]{4}/[0-9]{4}$' then
+    raise exception 'Valid student admission number required.';
+  end if;
+
+  insert into public.student_accounts (
+    admission_number,
+    full_name,
+    email,
+    phone_number,
+    location,
+    year_of_study,
+    campus_group,
+    emergency_contact,
+    bio,
+    updated_at
+  )
+  values (
+    clean_admission,
+    trim(coalesce(p_full_name, '')),
+    trim(coalesce(p_email, '')),
+    trim(coalesce(p_phone_number, '')),
+    trim(coalesce(p_location, '')),
+    trim(coalesce(p_year_of_study, '')),
+    trim(coalesce(p_campus_group, '')),
+    trim(coalesce(p_emergency_contact, '')),
+    trim(coalesce(p_bio, '')),
+    now()
+  )
+  on conflict (admission_number) do update set
+    full_name = coalesce(nullif(trim(excluded.full_name), ''), public.student_accounts.full_name),
+    email = excluded.email,
+    phone_number = excluded.phone_number,
+    location = excluded.location,
+    year_of_study = excluded.year_of_study,
+    campus_group = excluded.campus_group,
+    emergency_contact = excluded.emergency_contact,
+    bio = excluded.bio,
+    updated_at = now();
+
+  return query
+  select *
+  from public.student_accounts
+  where admission_number = clean_admission
+  limit 1;
+end;
+$$;
+
+revoke all on function public.portal_get_student_account(text) from public;
+grant execute on function public.portal_get_student_account(text) to anon, authenticated;
+revoke all on function public.upsert_student_account(text, text, text, text, text, text, text, text, text) from public;
+grant execute on function public.upsert_student_account(text, text, text, text, text, text, text, text, text) to anon, authenticated;

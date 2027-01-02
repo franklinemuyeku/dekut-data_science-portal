@@ -615,6 +615,110 @@ p {
     background: rgba(253, 224, 71, 0.28);
 }
 
+.welcome-profile-link {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #fef08a;
+    text-decoration: underline;
+    white-space: nowrap;
+}
+
+.profile-hero-card {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+
+.profile-hero-left {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.profile-avatar-lg {
+    width: 112px;
+    height: 112px;
+    min-width: 112px;
+    max-width: 112px;
+    min-height: 112px;
+    max-height: 112px;
+    aspect-ratio: 1 / 1;
+    border-radius: 999px;
+    border: 3px solid var(--gold);
+    background: #14532d;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 8px 22px rgba(10, 36, 20, 0.18);
+}
+
+.profile-avatar-lg .welcome-avatar-img {
+    width: 100%;
+    height: 100%;
+    max-width: 112px;
+    max-height: 112px;
+}
+
+.profile-hero-details {
+    flex: 1;
+    min-width: 240px;
+}
+
+.profile-hero-details h2 {
+    margin: 6px 0 2px;
+}
+
+.profile-badge-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.profile-adm-line {
+    margin: 0 0 12px;
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+}
+
+.profile-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.profile-summary-grid > div {
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.profile-summary-grid small {
+    font-size: 0.72rem;
+    color: var(--ink-subtle);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.profile-summary-grid b {
+    font-size: 0.88rem;
+    color: var(--ink);
+    word-break: break-word;
+}
+
+@media (max-width: 560px) {
+    .profile-summary-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .welcome-photo-feedback {
     margin: 10px 0 0 !important;
     font-size: 0.82rem !important;

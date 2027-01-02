@@ -2621,3 +2621,155 @@ export async function rejectStudentProfilePhoto(
   }
   return { error: null };
 }
+
+const LOCAL_STUDENT_ACCOUNTS_KEY = "dsa_student_accounts_v1";
+
+function readLocalAccountsMap() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage?.getItem(LOCAL_STUDENT_ACCOUNTS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalAccountsMap(map) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage?.setItem(LOCAL_STUDENT_ACCOUNTS_KEY, JSON.stringify(map || {}));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function buildDefaultStudentAccount(admissionNumber, profile = null) {
+  const cleanAdmission = normalizeAdmissionNumber(admissionNumber);
+  const seeded = findSeededStudent(cleanAdmission);
+  const fullName =
+    String(profile?.full_name || "").trim() ||
+    seeded?.full_name ||
+    String(profile?.first_name || "").trim();
+  const defaultEmail = isAdminAdmission(cleanAdmission)
+    ? ADMIN_EMAIL
+    : normalizeEmail(profile?.email || "");
+  return {
+    admission_number: cleanAdmission,
+    full_name: fullName,
+    email: defaultEmail,
+    phone_number: "",
+    location: "",
+    year_of_study: "",
+    campus_group: "BSc Data Science & Analytics",
+    emergency_contact: "",
+    bio: "",
+    updated_at: null
+  };
+}
+
+export async function getStudentAccount(admissionNumber, profile = null) {
+  const cleanAdmission = normalizeAdmissionNumber(admissionNumber);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return { data: null, error: null };
+  }
+  const fallback = buildDefaultStudentAccount(cleanAdmission, profile);
+
+  if (supabase) {
+    if (isDeviceOffline()) {
+      const snap = loadOfflineSnapshot(`student_account_${cleanAdmission}`);
+      return { data: snap ? { ...fallback, ...snap } : fallback, error: null, offline: true };
+    }
+    try {
+      const { data, error } = await supabase.rpc("portal_get_student_account", {
+        p_admission: cleanAdmission
+      });
+      if (!error) {
+        const row = Array.isArray(data) ? data[0] || null : data || null;
+        if (row) {
+          const merged = { ...fallback, ...row };
+          saveOfflineSnapshot(`student_account_${cleanAdmission}`, merged);
+          return { data: merged, error: null };
+        }
+        const localSaved = readLocalAccountsMap()[cleanAdmission];
+        return { data: localSaved ? { ...fallback, ...localSaved } : fallback, error: null };
+      }
+      if (isLikelyNetworkError(error)) {
+        const snap = loadOfflineSnapshot(`student_account_${cleanAdmission}`);
+        return { data: snap ? { ...fallback, ...snap } : fallback, error: null, offline: true };
+      }
+    } catch {
+      const snap = loadOfflineSnapshot(`student_account_${cleanAdmission}`);
+      if (snap) return { data: { ...fallback, ...snap }, error: null, offline: true };
+    }
+  }
+
+  const localMap = readLocalAccountsMap();
+  const saved = localMap[cleanAdmission];
+  return { data: saved ? { ...fallback, ...saved } : fallback, error: null };
+}
+
+export async function saveStudentAccount(details, profile = null) {
+  const cleanAdmission = normalizeAdmissionNumber(profile?.admission_number || details?.admission_number);
+  if (!isValidDataScienceAdmission(cleanAdmission)) {
+    return { error: { message: "Sign in with a valid Data Science admission number first." } };
+  }
+
+  const base = buildDefaultStudentAccount(cleanAdmission, profile);
+  const payload = {
+    admission_number: cleanAdmission,
+    full_name: base.full_name,
+    email: String(details?.email ?? base.email).trim(),
+    phone_number: String(details?.phone_number || "").trim(),
+    location: String(details?.location || "").trim(),
+    year_of_study: String(details?.year_of_study || "").trim(),
+    campus_group: String(details?.campus_group || "BSc Data Science & Analytics").trim(),
+    emergency_contact: String(details?.emergency_contact || "").trim(),
+    bio: String(details?.bio || "").trim(),
+    updated_at: new Date().toISOString()
+  };
+
+  if (supabase) {
+    const { data, error } = await supabase.rpc("upsert_student_account", {
+      p_admission: cleanAdmission,
+      p_full_name: payload.full_name,
+      p_email: payload.email,
+      p_phone_number: payload.phone_number,
+      p_location: payload.location,
+      p_year_of_study: payload.year_of_study,
+      p_campus_group: payload.campus_group,
+      p_emergency_contact: payload.emergency_contact,
+      p_bio: payload.bio
+    });
+
+    if (!error) {
+      const row = Array.isArray(data) ? data[0] || payload : data || payload;
+      const merged = { ...payload, ...row };
+      saveOfflineSnapshot(`student_account_${cleanAdmission}`, merged);
+      const map = readLocalAccountsMap();
+      map[cleanAdmission] = merged;
+      writeLocalAccountsMap(map);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+      }
+      return { data: merged, error: null };
+    }
+
+    const msg = String(error.message || "");
+    const missingRpc =
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /student_accounts|upsert_student_account/i.test(msg);
+    if (!missingRpc) {
+      return { data: null, error };
+    }
+  }
+
+  saveOfflineSnapshot(`student_account_${cleanAdmission}`, payload);
+  const map = readLocalAccountsMap();
+  map[cleanAdmission] = payload;
+  writeLocalAccountsMap(map);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+  }
+  return { data: payload, localOnly: Boolean(supabase), error: null };
+}
