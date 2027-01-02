@@ -158,6 +158,21 @@ p {
     color: #fff;
 }
 
+.offline-banner {
+    position: relative;
+    z-index: 4;
+    background: linear-gradient(90deg, #1e293b, #0f172a);
+    color: #fef9c3;
+    text-align: center;
+    padding: 8px 16px;
+    font-size: 0.82rem;
+    border-bottom: 2px solid var(--gold);
+}
+
+.offline-banner strong {
+    color: #fde047;
+}
+
 /* Top Navigation */
 .topbar {
     min-height: 62px;

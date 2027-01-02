@@ -1,9 +1,11 @@
-const APP_CACHE = "dsa-portal-shell-v5";
+const APP_CACHE = "dsa-portal-shell-v6";
 const STATE_CACHE = "dsa-portal-reminder-state-v1";
+const OFFLINE_DOC_CACHE = "dsa-portal-offline-docs-v1";
 const STATE_KEY = "/__dsa_sw_state__.json";
 
 const CORE_ASSETS = [
   "/",
+  "/index.html",
   "/manifest.webmanifest",
   "/favicon.svg",
   "/pwa-badge-96x96.png",
@@ -21,13 +23,14 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const keepCaches = new Set([APP_CACHE, STATE_CACHE, OFFLINE_DOC_CACHE]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== APP_CACHE && k !== STATE_CACHE)
+            .filter((k) => !keepCaches.has(k))
             .map((k) => caches.delete(k))
         )
       )
@@ -48,22 +51,50 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/__dsa_sw_state__")) return;
+  if (url.pathname.startsWith("/downloads/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(APP_CACHE).then((cache) => cache.put("/", copy)).catch(() => {});
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(APP_CACHE).then((cache) => cache.put("/", copy)).catch(() => {});
+          }
           return response;
         })
-        .catch(() => caches.match("/") || caches.match("/index.html"))
+        .catch(() => caches.match("/").then((r) => r || caches.match("/index.html")))
+    );
+    return;
+  }
+
+  // Immutable hashed Vite assets (/assets/*): serve from cache immediately, otherwise fetch & cache.
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(APP_CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        });
+      })
     );
     return;
   }
 
   event.respondWith(
-    fetch(request).catch(() => caches.match(request))
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(APP_CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
 

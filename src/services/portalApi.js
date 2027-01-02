@@ -4,6 +4,16 @@ import { DEFAULT_FESTIVE_SETTINGS } from "../utils/holidays";
 import { createZipBlob } from "../utils/zipDownload";
 import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
+  cacheOfflineDocument,
+  isDeviceOffline,
+  isLikelyNetworkError,
+  loadOfflineSnapshot,
+  markLiveSyncSuccess,
+  markOfflineFallbackUsed,
+  readOfflineCachedDocument,
+  saveOfflineSnapshot
+} from "../utils/offlineStore";
+import {
   ADMIN_ADMISSION,
   ADMIN_EMAIL,
   WEEKDAYS,
@@ -559,18 +569,20 @@ export async function signInWithAdmission(admission, enteredName = "") {
       role = data.role === "admin" && isAdminAdmission(cleanAdmission) ? "admin" : "student";
       cleanEmail = data.email || cleanEmail;
       matchedFullName = data.full_name || findSeededStudent(cleanAdmission)?.full_name || "";
+      markLiveSyncSuccess();
     } else if (verifyError) {
       const msg = String(verifyError.message || "");
       const missingRpc =
         verifyError.code === "PGRST202" ||
         verifyError.code === "42883" ||
         /could not find the function|verify_student_login/i.test(msg);
+      const offlineFallback = isLikelyNetworkError(verifyError);
 
-      if (!missingRpc) {
+      if (!missingRpc && !offlineFallback) {
         return { error: { message: msg || "Admission number and name do not match our Data Science list." } };
       }
 
-      // Fallback when the SQL migration hasn't been applied yet: verify against the synced student list.
+      // Fallback when offline (no Wi-Fi/bundles) or before SQL migration is applied: verify against the synced student list.
       const localRecord = findSeededStudent(cleanAdmission);
       if (!localRecord) {
         return {
@@ -587,16 +599,18 @@ export async function signInWithAdmission(admission, enteredName = "") {
         };
       }
       matchedFullName = localRecord.full_name;
-
-      // Best-effort usage log via legacy RPC if present.
-      try {
-        await supabase.rpc("check_login_and_record_usage", {
-          p_email: cleanEmail,
-          p_admission: cleanAdmission,
-          p_first_name: cleanEnteredName
-        });
-      } catch {
-        // Ignore legacy logging errors.
+      if (offlineFallback) {
+        markOfflineFallbackUsed();
+      } else {
+        try {
+          await supabase.rpc("check_login_and_record_usage", {
+            p_email: cleanEmail,
+            p_admission: cleanAdmission,
+            p_first_name: cleanEnteredName
+          });
+        } catch {
+          // Ignore legacy logging errors.
+        }
       }
     }
   } else {
@@ -644,14 +658,49 @@ export async function signOutPortal() {
   return { error: null };
 }
 
+async function withOfflineFallback(cacheKey, fetcher) {
+  if (isDeviceOffline()) {
+    const cached = loadOfflineSnapshot(cacheKey);
+    if (Array.isArray(cached)) {
+      markOfflineFallbackUsed();
+      return { data: cached, error: null, offline: true };
+    }
+  }
+  try {
+    const res = await fetcher();
+    if (!res?.error && Array.isArray(res?.data)) {
+      saveOfflineSnapshot(cacheKey, res.data);
+      markLiveSyncSuccess();
+      return res;
+    }
+    if (res?.error && isLikelyNetworkError(res.error)) {
+      const cached = loadOfflineSnapshot(cacheKey);
+      if (Array.isArray(cached)) {
+        markOfflineFallbackUsed();
+        return { data: cached, error: null, offline: true };
+      }
+    }
+    return res;
+  } catch (err) {
+    if (isLikelyNetworkError(err)) {
+      const cached = loadOfflineSnapshot(cacheKey);
+      if (Array.isArray(cached)) {
+        markOfflineFallbackUsed();
+        return { data: cached, error: null, offline: true };
+      }
+    }
+    return { data: null, error: { message: err?.message || "Network unavailable." } };
+  }
+}
+
 export async function listLessons({ dayOfWeek = null, limit = null } = {}) {
   if (supabase) {
-    const { data, error } = await supabase.rpc("portal_list_lessons");
-    if (error) return { data: null, error };
-    let rows = data || [];
+    const res = await withOfflineFallback("lessons", () => supabase.rpc("portal_list_lessons"));
+    if (res.error) return { data: null, error: res.error };
+    let rows = res.data || [];
     if (dayOfWeek) rows = rows.filter((l) => l.day_of_week === dayOfWeek);
     if (limit) rows = rows.slice(0, limit);
-    return { data: rows, error: null };
+    return { data: rows, error: null, offline: Boolean(res.offline) };
   }
   let data = [...demoState.lessons];
   if (dayOfWeek) data = data.filter((l) => l.day_of_week === dayOfWeek);
@@ -879,7 +928,7 @@ export async function removeLesson(id) {
 
 export async function listUnits() {
   if (supabase) {
-    return supabase.rpc("portal_list_units");
+    return withOfflineFallback("units", () => supabase.rpc("portal_list_units"));
   }
   const sorted = [...demoState.units].sort((a, b) => a.name.localeCompare(b.name));
   return { data: sorted, error: null };
@@ -936,7 +985,7 @@ export async function removeUnit(id) {
 
 export async function listMaterials() {
   if (supabase) {
-    return supabase.rpc("portal_list_materials");
+    return withOfflineFallback("materials", () => supabase.rpc("portal_list_materials"));
   }
   return { data: [...demoState.materials], error: null };
 }
@@ -1111,20 +1160,45 @@ export async function recordMaterialDownload(item, profile) {
 
 export async function getMaterialPreviewUrl(item) {
   if (!item?.file_path) {
-    return { url: null, isDemoText: false, demoText: "", error: { message: "No file attached." } };
+    return { url: null, isDemoText: false, isObjectUrl: false, demoText: "", error: { message: "No file attached." } };
   }
   if (supabase) {
-    const { data, error } = await supabase.storage
-      .from("materials")
-      .createSignedUrl(item.file_path, 300);
-    if (error) return { url: null, isDemoText: false, demoText: "", error };
-    return { url: data?.signedUrl || null, isDemoText: false, demoText: "", error: null };
+    if (!isDeviceOffline()) {
+      try {
+        const { data, error } = await supabase.storage
+          .from("materials")
+          .createSignedUrl(item.file_path, 300);
+        if (!error && data?.signedUrl) {
+          cacheOfflineDocument(item, data.signedUrl);
+          return { url: data.signedUrl, isDemoText: false, isObjectUrl: false, demoText: "", error: null };
+        }
+      } catch {
+        // Fall through to offline document cache.
+      }
+    }
+    const cached = await readOfflineCachedDocument(item);
+    if (cached?.url) {
+      markOfflineFallbackUsed();
+      return { url: cached.url, isDemoText: false, isObjectUrl: true, demoText: "", error: null };
+    }
+    return {
+      url: null,
+      isDemoText: false,
+      isObjectUrl: false,
+      demoText: "",
+      error: {
+        message: isDeviceOffline()
+          ? "Offline: open or download this file once while connected so it stays saved offline."
+          : "Unable to load preview."
+      }
+    };
   }
 
   if (item.blobUrl || String(item.file_path).startsWith("blob:")) {
     return {
       url: item.blobUrl || item.file_path,
       isDemoText: false,
+      isObjectUrl: false,
       demoText: "",
       error: null
     };
@@ -1132,24 +1206,55 @@ export async function getMaterialPreviewUrl(item) {
 
   const demoText = item.demoContent || `${item.title || item.file_name || "Document"}\n`;
   const url = URL.createObjectURL(new Blob([demoText], { type: "text/plain;charset=utf-8" }));
-  return { url, isDemoText: true, demoText, error: null };
+  return { url, isDemoText: true, isObjectUrl: true, demoText, error: null };
 }
 
 export async function downloadMaterialItem(item, profile = null) {
   if (supabase) {
-    const { data, error } = await supabase.storage
-      .from("materials")
-      .createSignedUrl(item.file_path, 60, { download: item.file_name || true });
-    if (error) return { error };
-    await recordMaterialDownload(item, profile);
-    const a = document.createElement("a");
-    a.href = data.signedUrl;
-    a.download = item.file_name || "learning-material";
-    a.target = "_blank";
-    a.rel = "noreferrer";
-    a.click();
-    notifyMaterialDownloaded(item);
-    return { error: null };
+    if (!isDeviceOffline()) {
+      try {
+        const { data, error } = await supabase.storage
+          .from("materials")
+          .createSignedUrl(item.file_path, 60, { download: item.file_name || true });
+        if (!error && data?.signedUrl) {
+          // Cache a clean preview/offline copy alongside the download.
+          supabase.storage
+            .from("materials")
+            .createSignedUrl(item.file_path, 120)
+            .then(({ data: viewSigned }) => {
+              if (viewSigned?.signedUrl) cacheOfflineDocument(item, viewSigned.signedUrl);
+            })
+            .catch(() => {});
+          await recordMaterialDownload(item, profile);
+          const a = document.createElement("a");
+          a.href = data.signedUrl;
+          a.download = item.file_name || "learning-material";
+          a.target = "_blank";
+          a.rel = "noreferrer";
+          a.click();
+          notifyMaterialDownloaded(item);
+          return { error: null };
+        }
+      } catch {
+        // Fall through to offline cached copy below.
+      }
+    }
+
+    const cached = await readOfflineCachedDocument(item);
+    if (cached?.url) {
+      const a = document.createElement("a");
+      a.href = cached.url;
+      a.download = item.file_name || "learning-material";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(cached.url), 4000);
+      notifyMaterialDownloaded(item);
+      return { error: null };
+    }
+    return {
+      error: {
+        message: "You are offline and this file hasn't been saved offline yet. Open or download it once on Wi-Fi or data first."
+      }
+    };
   }
 
   await recordMaterialDownload(item, profile);
@@ -1259,10 +1364,12 @@ export async function downloadUnitMaterialsBundle(
 
 export async function listAnnouncements({ limit = null } = {}) {
   if (supabase) {
-    const { data, error } = await supabase.rpc("portal_list_announcements");
-    if (error) return { data: null, error };
-    const rows = data || [];
-    return { data: limit ? rows.slice(0, limit) : rows, error: null };
+    const res = await withOfflineFallback("announcements", () =>
+      supabase.rpc("portal_list_announcements")
+    );
+    if (res.error) return { data: null, error: res.error };
+    const rows = res.data || [];
+    return { data: limit ? rows.slice(0, limit) : rows, error: null, offline: Boolean(res.offline) };
   }
   const data = limit ? demoState.announcements.slice(0, limit) : [...demoState.announcements];
   return { data, error: null };
@@ -1270,20 +1377,24 @@ export async function listAnnouncements({ limit = null } = {}) {
 
 export async function listAssignments({ limit = null } = {}) {
   if (supabase) {
-    const { data, error } = await supabase.rpc("portal_list_assignments");
-    if (error) return { data: null, error };
-    let rows = data || [];
-    if (limit) rows = rows.slice(0, limit);
-    const enriched = await Promise.all(
-      rows.map(async (item) => {
-        if (!item.file_path) return item;
-        const { data: signed } = await supabase.storage
-          .from("materials")
-          .createSignedUrl(item.file_path, 3600);
-        return { ...item, signed_url: signed?.signedUrl || null };
-      })
-    );
-    return { data: enriched, error: null };
+    const res = await withOfflineFallback("assignments", async () => {
+      const { data, error } = await supabase.rpc("portal_list_assignments");
+      if (error) return { data: null, error };
+      const rows = data || [];
+      const enriched = await Promise.all(
+        rows.map(async (item) => {
+          if (!item.file_path) return item;
+          const { data: signed } = await supabase.storage
+            .from("materials")
+            .createSignedUrl(item.file_path, 3600);
+          return { ...item, signed_url: signed?.signedUrl || null };
+        })
+      );
+      return { data: enriched, error: null };
+    });
+    if (res.error) return { data: null, error: res.error };
+    const rows = res.data || [];
+    return { data: limit ? rows.slice(0, limit) : rows, error: null, offline: Boolean(res.offline) };
   }
   let rows = [...demoState.assignments].sort((a, b) =>
     `${a.due_date}${a.due_time || ""}`.localeCompare(`${b.due_date}${b.due_time || ""}`)
@@ -1422,10 +1533,12 @@ export async function removeAnnouncement(id) {
 
 export async function listExamAnnouncements({ limit = null } = {}) {
   if (supabase) {
-    const { data, error } = await supabase.rpc("portal_list_exam_announcements");
-    if (error) return { data: null, error };
-    const rows = data || [];
-    return { data: limit ? rows.slice(0, limit) : rows, error: null };
+    const res = await withOfflineFallback("exam_announcements", () =>
+      supabase.rpc("portal_list_exam_announcements")
+    );
+    if (res.error) return { data: null, error: res.error };
+    const rows = res.data || [];
+    return { data: limit ? rows.slice(0, limit) : rows, error: null, offline: Boolean(res.offline) };
   }
   const rows = [...(demoState.exam_announcements || [])].sort((a, b) =>
     `${a.exam_date}${a.start_time || ""}`.localeCompare(`${b.exam_date}${b.start_time || ""}`)
@@ -1734,20 +1847,24 @@ function normalizeHttpLink(raw) {
 
 export async function listTimelinePosts({ limit = null } = {}) {
   if (supabase) {
-    const { data, error } = await supabase.rpc("portal_list_timeline_posts");
-    if (error) return { data: null, error };
-    let rows = data || [];
-    if (limit) rows = rows.slice(0, limit);
-    const enriched = await Promise.all(
-      rows.map(async (item) => {
-        if (!item.media_path) return item;
-        const { data: signed } = await supabase.storage
-          .from("materials")
-          .createSignedUrl(item.media_path, 3600);
-        return { ...item, signed_url: signed?.signedUrl || null };
-      })
-    );
-    return { data: enriched, error: null };
+    const res = await withOfflineFallback("timeline_posts", async () => {
+      const { data, error } = await supabase.rpc("portal_list_timeline_posts");
+      if (error) return { data: null, error };
+      const rows = data || [];
+      const enriched = await Promise.all(
+        rows.map(async (item) => {
+          if (!item.media_path) return item;
+          const { data: signed } = await supabase.storage
+            .from("materials")
+            .createSignedUrl(item.media_path, 3600);
+          return { ...item, signed_url: signed?.signedUrl || null };
+        })
+      );
+      return { data: enriched, error: null };
+    });
+    if (res.error) return { data: null, error: res.error };
+    const rows = res.data || [];
+    return { data: limit ? rows.slice(0, limit) : rows, error: null, offline: Boolean(res.offline) };
   }
   const rows = [...(demoState.timeline_posts || [])];
   return { data: limit ? rows.slice(0, limit) : rows, error: null };

@@ -22,6 +22,7 @@ import {
   subscribeInstallAndAlertState
 } from "./services/portalNotifications";
 import { isAdminAdmission } from "./utils/validation";
+import { subscribeOfflineState } from "./utils/offlineStore";
 import Navbar from "./components/Navbar";
 import CampusBackground from "./components/CampusBackground";
 import FestiveGreeting from "./components/FestiveGreeting";
@@ -45,6 +46,11 @@ export default function App() {
   const [session, setSession] = useState(() => getPortalSession());
   const [profile, setProfile] = useState(() => getPortalSession()?.profile || null);
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
+  const [offlineState, setOfflineState] = useState(() => ({
+    isOnline: true,
+    usingCachedData: false,
+    lastSyncedAt: null
+  }));
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const navigate = useNavigate();
 
@@ -53,6 +59,10 @@ export default function App() {
       setSession(nextSession);
       setProfile(nextSession?.profile || null);
     });
+  }, []);
+
+  useEffect(() => {
+    return subscribeOfflineState(setOfflineState);
   }, []);
 
   useEffect(() => {
@@ -91,14 +101,19 @@ export default function App() {
     const onManualRefresh = () => {
       syncPortalReminders();
     };
+    const onBackOnline = () => {
+      window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
+    };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", syncPortalReminders);
     window.addEventListener("dsa-portal-refresh", onManualRefresh);
+    window.addEventListener("online", onBackOnline);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", syncPortalReminders);
       window.removeEventListener("dsa-portal-refresh", onManualRefresh);
+      window.removeEventListener("online", onBackOnline);
     };
   }, [syncPortalReminders, pwaState.alertsEnabled]);
 
@@ -153,6 +168,16 @@ export default function App() {
         </div>
       )}
       {isAuthenticated && <Navbar profile={profile} />}
+      {isLiveSupabase && (!offlineState.isOnline || offlineState.usingCachedData) && (
+        <div className="offline-banner" role="status" aria-live="polite">
+          <span>
+            <strong>Offline App Mode</strong> — No Wi-Fi or data bundles. Showing your saved timetable, DS 1.1 exams, assignments, notices &amp; offline files
+            {offlineState.lastSyncedAt
+              ? ` (last synced ${new Date(offlineState.lastSyncedAt).toLocaleString()}).`
+              : "."}
+          </span>
+        </div>
+      )}
       <FestiveGreeting profile={profile} />
       {showInstallPromptBanner && (
         <div className="pwa-banner" role="region" aria-label="App installation and phone notifications">

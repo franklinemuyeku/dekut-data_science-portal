@@ -32,7 +32,7 @@ export default function DocumentPreviewModal({ item, onClose, onDownload }) {
         return;
       }
 
-      if (res.isDemoText) createdObjectUrl = res.url;
+      if (res.isDemoText || res.isObjectUrl) createdObjectUrl = res.url;
       setPreviewUrl(res.url);
       setIsDemoText(Boolean(res.isDemoText));
 
