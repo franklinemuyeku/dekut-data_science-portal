@@ -54,6 +54,7 @@ import {
 } from "../services/portalNotifications";
 import { downloadTimetablePdf } from "../utils/timetablePdf";
 import { downloadMaterialsCatalogPdf } from "../utils/materialsPdf";
+import { buildAdminInsights } from "../utils/ecosystemInsights";
 import { WEEKDAYS, getLocalDateString } from "../utils/validation";
 
 const EMPTY_LESSON = {
@@ -823,28 +824,7 @@ export default function Admin() {
             {HOLIDAY_SELECT_OPTIONS.filter((opt) => opt.id !== "auto").map((opt) => {
               const info = HOLIDAY_THEMES[opt.id];
               const isSelected = festiveSettings.enabled && festiveSettings.holidayKey === opt.id;
-              async function handleRefuteProfilePhoto(photoItem) {
-    const customReason = window.prompt(
-      `Remove ${photoItem.full_name || photoItem.admission_number}'s profile photo? Enter a reason to alert the student:`,
-      "Improper or irrelevant profile photo — please upload a clear personal photo."
-    );
-    if (customReason === null) return;
-    setPhotoModStatus(null);
-    setBusy(`photo_${photoItem.admission_number}`);
-    const { error } = await rejectStudentProfilePhoto(photoItem, customReason);
-    setBusy("");
-    if (error) {
-      setPhotoModStatus({ type: "error", text: error.message });
-    } else {
-      setPhotoModStatus({
-        type: "success",
-        text: `Removed ${photoItem.admission_number}'s profile photo and alerted the student to upload a new one.`
-      });
-      await loadAll({ preserveSuccess: true });
-    }
-  }
-
-  return (
+              return (
                 <button
                   key={opt.id}
                   type="button"
@@ -865,6 +845,76 @@ export default function Admin() {
           </p>
         )}
       </section>
+
+      {(() => {
+        const insights = buildAdminInsights({
+          usageLogs,
+          materials,
+          assignments,
+          examAnnouncements: examNotices,
+          lessons,
+          reviews,
+          approvedStudentCount: studentCount
+        });
+        return (
+          <section className="panel table-panel" style={{ marginTop: "16px" }}>
+            <div className="panel-title">
+              <div>
+                <p className="eyebrow" style={{ marginBottom: "4px" }}>
+                  AGGREGATED ADMINISTRATIVE INSIGHTS
+                </p>
+                <h2>Cohort Engagement, Clash Alerts &amp; Review Themes</h2>
+                <small className="muted">
+                  Privacy-conscious summary of adoption, downloads, recurring student feedback topics, and schedule overlaps.
+                </small>
+              </div>
+              <span className="status-badge live">
+                {insights.adoptionRate}% Active ({insights.activeUsersCount}/{studentCount})
+              </span>
+            </div>
+
+            {insights.clashes.allClashes.length > 0 && (
+              <div className="clash-alert-box" role="alert" style={{ marginTop: "10px" }}>
+                <strong>⚠ Schedule Overlaps Found ({insights.clashes.allClashes.length}):</strong>{" "}
+                {insights.clashes.allClashes[0].summary}
+              </div>
+            )}
+
+            <div className="two-inputs" style={{ marginTop: "12px" }}>
+              <div className="insight-card-box">
+                <h3>Recurring Student Review Themes</h3>
+                {insights.feedbackThemes.length === 0 ? (
+                  <p className="muted">No student feedback submitted yet.</p>
+                ) : (
+                  <ul className="insight-list">
+                    {insights.feedbackThemes.map((tItem) => (
+                      <li key={tItem.theme}>
+                        <span>{tItem.theme}</span>
+                        <strong>{tItem.count}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="insight-card-box">
+                <h3>Most Downloaded Materials</h3>
+                {insights.topDownloads.length === 0 ? (
+                  <p className="muted">No download records in current log window yet.</p>
+                ) : (
+                  <ul className="insight-list">
+                    {insights.topDownloads.map((dl) => (
+                      <li key={dl.name}>
+                        <span>{dl.name}</span>
+                        <strong>{dl.count}×</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       <section className="panel table-panel" style={{ marginTop: "16px" }}>
         <div className="panel-title">

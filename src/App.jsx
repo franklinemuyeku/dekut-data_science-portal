@@ -46,6 +46,7 @@ import Admin from "./pages/Admin";
 import Students from "./pages/Students";
 import Timeline from "./pages/Timeline";
 import Profile from "./pages/Profile";
+import StudyHub from "./pages/StudyHub";
 
 export default function App() {
   const [session, setSession] = useState(() => getPortalSession());
@@ -382,6 +383,14 @@ export default function App() {
           element={
             <ProtectedRoute {...protectedProps}>
               <Profile profile={profile} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/study-hub"
+          element={
+            <ProtectedRoute {...protectedProps}>
+              <StudyHub profile={profile} />
             </ProtectedRoute>
           }
         />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { listAnnouncements, listLessons } from "../services/portalApi";
+import { listAnnouncements, listExamAnnouncements, listLessons } from "../services/portalApi";
+import { detectScheduleClashes } from "../utils/ecosystemInsights";
 import { downloadTimetablePdf } from "../utils/timetablePdf";
 import { usePortalRefresh } from "../utils/usePortalRefresh";
 import {
@@ -11,6 +12,7 @@ import {
 
 export default function Timetable() {
   const [lessons, setLessons] = useState([]);
+  const [examNotices, setExamNotices] = useState([]);
   const [latestNotice, setLatestNotice] = useState(null);
   const [selectedFilter, setSelectedFilter] = useState(null);
   const [now, setNow] = useState(() => new Date());
@@ -18,14 +20,17 @@ export default function Timetable() {
   const [errorMsg, setErrorMsg] = useState("");
 
   const loadTimetable = useCallback(() => {
-    Promise.all([listLessons(), listAnnouncements({ limit: 1 })]).then(
-      ([lessonsRes, noticesRes]) => {
-        setLessons(lessonsRes.data || []);
-        setLatestNotice((noticesRes.data || [])[0] || null);
-        if (lessonsRes.error) setErrorMsg(lessonsRes.error.message);
-        setLoading(false);
-      }
-    );
+    Promise.all([
+      listLessons(),
+      listAnnouncements({ limit: 1 }),
+      listExamAnnouncements()
+    ]).then(([lessonsRes, noticesRes, examRes]) => {
+      setLessons(lessonsRes.data || []);
+      setLatestNotice((noticesRes.data || [])[0] || null);
+      setExamNotices(examRes.data || []);
+      if (lessonsRes.error) setErrorMsg(lessonsRes.error.message);
+      setLoading(false);
+    });
   }, []);
 
   usePortalRefresh(loadTimetable);
@@ -36,6 +41,10 @@ export default function Timetable() {
   }, []);
 
   const briefing = useMemo(() => getScheduleBriefing(lessons, now), [lessons, now]);
+  const clashes = useMemo(
+    () => detectScheduleClashes(lessons, examNotices),
+    [lessons, examNotices]
+  );
   const { todayName, isWeekend, rolledOverToNextDay, reminderDay, reminderLessons } = briefing;
   const activeFilter = selectedFilter ?? reminderDay;
 
@@ -100,6 +109,19 @@ export default function Timetable() {
         <p className="muted" style={{ marginTop: "-6px", marginBottom: "14px" }}>
           Latest notice: <strong>{latestNotice.title}</strong> — {latestNotice.body}
         </p>
+      )}
+
+      {clashes.allClashes.length > 0 && (
+        <section className="clash-alert-box" role="alert">
+          <div>
+            <strong>⚠ Schedule Overlap Detected ({clashes.allClashes.length}):</strong>{" "}
+            {clashes.allClashes[0].kind} ({clashes.allClashes[0].day}) —{" "}
+            {clashes.allClashes[0].summary}
+          </div>
+          <Link className="button button-outline small" to="/study-hub">
+            Plan Study Slots →
+          </Link>
+        </section>
       )}
 
       <div className="pill-tabs">

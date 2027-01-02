@@ -10,14 +10,16 @@ import {
   listUnits
 } from "../services/portalApi";
 import { answerStudentQuestion } from "../utils/chatbotEngine";
+import { flagBotAnswer } from "../utils/ecosystemInsights";
+import { speakText, stopSpeaking } from "../utils/i18n";
 
 const QUICK_PROMPTS = [
   "Any upcoming CATs & Exams?",
-  "Latest general notices",
+  "Quiz me for revision",
+  "Check timetable clashes",
   "What is my next class?",
   "Any upcoming assignments?",
-  "List course units",
-  "Is data science marketable?"
+  "List course units"
 ];
 
 export default function PortalChatbot({ profile }) {
@@ -25,6 +27,8 @@ export default function PortalChatbot({ profile }) {
   const [input, setInput] = useState("");
   const [loadingData, setLoadingData] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [flaggedIds, setFlaggedIds] = useState(() => new Set());
   const [portalContext, setPortalContext] = useState({
     lessons: [],
     units: [],
@@ -105,7 +109,7 @@ export default function PortalChatbot({ profile }) {
     }
   }, [messages, isThinking, open]);
 
-  function revealBotAnswer(answer) {
+  function revealBotAnswer(answer, questionAsked = "") {
     const fullText = answer.text || "";
     const actions = answer.actions || [];
     const botId = `bot-${Date.now()}`;
@@ -114,7 +118,7 @@ export default function PortalChatbot({ profile }) {
 
     setMessages((prev) => [
       ...prev,
-      { id: botId, sender: "bot", text: "", actions: [], streaming: true }
+      { id: botId, sender: "bot", text: "", actions: [], streaming: true, questionAsked }
     ]);
 
     const intervalId = setInterval(() => {
@@ -170,9 +174,36 @@ export default function PortalChatbot({ profile }) {
 
     const thinkTimeout = setTimeout(() => {
       setIsThinking(false);
-      revealBotAnswer(answer);
+      revealBotAnswer(answer, clean);
     }, 650);
     timersRef.current.push(thinkTimeout);
+  }
+
+  function handleVoiceInput() {
+    if (typeof window === "undefined") return;
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) {
+      setInput((prev) => prev || "Voice input is not supported in this browser.");
+      return;
+    }
+    const recognition = new Rec();
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    setListening(true);
+    recognition.onresult = (event) => {
+      const transcript = event?.results?.[0]?.[0]?.transcript || "";
+      if (transcript) setInput(transcript);
+      setListening(false);
+    };
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    recognition.start();
+  }
+
+  function handleFlagAnswer(msg) {
+    if (!msg || flaggedIds.has(msg.id)) return;
+    flagBotAnswer(msg.questionAsked || "Chat question", msg.text);
+    setFlaggedIds((prev) => new Set([...prev, msg.id]));
   }
 
   function handleSubmit(e) {
@@ -204,7 +235,10 @@ export default function PortalChatbot({ profile }) {
               <button
                 type="button"
                 className="chatbot-icon-btn"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  stopSpeaking();
+                  setOpen(false);
+                }}
                 aria-label="Close chat"
               >
                 ✕
@@ -219,6 +253,29 @@ export default function PortalChatbot({ profile }) {
                   {msg.text}
                   {msg.streaming && <span className="chatbot-caret" aria-hidden="true" />}
                 </div>
+                {msg.sender === "bot" && !msg.streaming && (
+                  <div className="chatbot-msg-tools">
+                    <button
+                      type="button"
+                      className="chatbot-mini-tool"
+                      onClick={() => speakText(msg.text)}
+                      title="Read this answer aloud"
+                    >
+                      🔊 Read
+                    </button>
+                    {msg.id !== "bot-welcome" && (
+                      <button
+                        type="button"
+                        className="chatbot-mini-tool"
+                        disabled={flaggedIds.has(msg.id)}
+                        onClick={() => handleFlagAnswer(msg)}
+                        title="Flag inaccurate or unhelpful answer"
+                      >
+                        {flaggedIds.has(msg.id) ? "✓ Flagged" : "🚩 Flag"}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {msg.actions && msg.actions.length > 0 && (
                   <div className="chatbot-actions">
                     {msg.actions.map((act) => (
@@ -268,10 +325,20 @@ export default function PortalChatbot({ profile }) {
           </div>
 
           <form className="chatbot-form" onSubmit={handleSubmit}>
+            <button
+              type="button"
+              className={`button button-outline small ${listening ? "alert-btn active" : ""}`}
+              onClick={handleVoiceInput}
+              disabled={isThinking}
+              title="Ask using microphone (voice input)"
+              aria-label="Voice input"
+            >
+              {listening ? "🎙️…" : "🎤"}
+            </button>
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={isThinking ? "Wait a moment…" : "Ask about assignments, materials, or DS…"}
+              placeholder={isThinking ? "Wait a moment…" : "Ask about assignments, quizzes, or DS…"}
               aria-label="Ask a question"
               disabled={isThinking}
             />

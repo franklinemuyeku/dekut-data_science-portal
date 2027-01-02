@@ -10,6 +10,15 @@ import {
 } from "../services/portalNotifications";
 import { getTheme, subscribeTheme, toggleTheme } from "../utils/theme";
 import {
+  getAccessibleMode,
+  getLanguage,
+  subscribeAccessibleMode,
+  subscribeLanguage,
+  t,
+  toggleAccessibleMode,
+  toggleLanguage
+} from "../utils/i18n";
+import {
   getUserFestiveEnabled,
   subscribeUserFestiveEnabled,
   toggleUserFestiveEnabled
@@ -21,10 +30,14 @@ export default function Navbar({ profile }) {
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [theme, setThemeState] = useState(() => getTheme());
   const [festiveVisualsOn, setFestiveVisualsOn] = useState(() => getUserFestiveEnabled());
+  const [lang, setLangState] = useState(() => getLanguage());
+  const [a11yOn, setA11yState] = useState(() => getAccessibleMode());
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
   useEffect(() => subscribeTheme(setThemeState), []);
   useEffect(() => subscribeUserFestiveEnabled(setFestiveVisualsOn), []);
+  useEffect(() => subscribeLanguage(setLangState), []);
+  useEffect(() => subscribeAccessibleMode(setA11yState), []);
 
   const isMainAdmin =
     profile?.role === "admin" && isAdminIdentity(profile?.email, profile?.admission_number);
@@ -57,18 +70,36 @@ export default function Navbar({ profile }) {
         </span>
       </NavLink>
       <nav>
-        <NavLink to="/dashboard">Home</NavLink>
-        <NavLink to="/timetable">Timetable</NavLink>
-        <NavLink to="/assignments">Assignments</NavLink>
-        <NavLink to="/exams">CATs &amp; Exams</NavLink>
-        <NavLink to="/materials">Materials</NavLink>
-        <NavLink to="/timeline">Timeline</NavLink>
-        <NavLink to="/announcements">Notices</NavLink>
-        <NavLink to="/feedback">Write to Admin</NavLink>
-        <NavLink to="/profile">Profile</NavLink>
-        {isMainAdmin && <NavLink to="/admin">Admin</NavLink>}
+        <NavLink to="/dashboard">{t("navHome", lang)}</NavLink>
+        <NavLink to="/timetable">{t("navTimetable", lang)}</NavLink>
+        <NavLink to="/study-hub">{t("navStudyHub", lang)}</NavLink>
+        <NavLink to="/assignments">{t("navAssignments", lang)}</NavLink>
+        <NavLink to="/exams">{t("navExams", lang)}</NavLink>
+        <NavLink to="/materials">{t("navMaterials", lang)}</NavLink>
+        <NavLink to="/timeline">{t("navTimeline", lang)}</NavLink>
+        <NavLink to="/announcements">{t("navNotices", lang)}</NavLink>
+        <NavLink to="/feedback">{t("navFeedback", lang)}</NavLink>
+        <NavLink to="/profile">{t("navProfile", lang)}</NavLink>
+        {isMainAdmin && <NavLink to="/admin">{t("navAdmin", lang)}</NavLink>}
       </nav>
       <div className="topbar-actions">
+        <button
+          type="button"
+          className="button button-outline small"
+          onClick={toggleLanguage}
+          title={lang === "sw" ? "Switch to English" : "Badilisha kwenda Kiswahili"}
+        >
+          {lang === "sw" ? "🌐 SW" : "🌐 EN"}
+        </button>
+        <button
+          type="button"
+          className={`button button-outline small ${a11yOn ? "alert-btn active" : ""}`}
+          onClick={toggleAccessibleMode}
+          title="Toggle larger text & high-contrast accessibility mode"
+          aria-pressed={a11yOn}
+        >
+          {a11yOn ? "Aa+ On" : "Aa"}
+        </button>
         <button
           type="button"
           className="button button-outline small"
@@ -117,7 +148,7 @@ export default function Navbar({ profile }) {
           {isMainAdmin ? "ADMIN" : "STUDENT"} · {profile?.admission_number}
         </NavLink>
         <button className="button button-outline small" onClick={signOut}>
-          Sign out
+          {t("signOut", lang)}
         </button>
       </div>
     </header>

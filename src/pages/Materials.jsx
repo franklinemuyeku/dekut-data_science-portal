@@ -4,9 +4,16 @@ import { usePortalRefresh } from "../utils/usePortalRefresh";
 import {
   downloadMaterialItem,
   downloadUnitMaterialsBundle,
+  listAssignments,
+  listExamAnnouncements,
   listMaterials,
   listUnits
 } from "../services/portalApi";
+import {
+  buildSmartRecommendations,
+  dismissRecommendation,
+  restoreRecommendations
+} from "../utils/ecosystemInsights";
 import { downloadMaterialsCatalogPdf, groupMaterialsByUnit } from "../utils/materialsPdf";
 
 function getFileBadge(fileName) {
@@ -19,6 +26,9 @@ function getFileBadge(fileName) {
 export default function Materials({ profile }) {
   const [unitsList, setUnitsList] = useState([]);
   const [materials, setMaterials] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [examNotices, setExamNotices] = useState([]);
+  const [recVersion, setRecVersion] = useState(0);
   const [selectedUnitKey, setSelectedUnitKey] = useState(null); // null = show units first; "ALL" = all materials; or unit.name.toLowerCase()
   const [unitQuery, setUnitQuery] = useState("");
   const [materialQuery, setMaterialQuery] = useState("");
@@ -29,9 +39,16 @@ export default function Materials({ profile }) {
   const [previewItem, setPreviewItem] = useState(null);
 
   const loadMaterialsData = useCallback(() => {
-    Promise.all([listUnits(), listMaterials()]).then(([unitsRes, materialsRes]) => {
+    Promise.all([
+      listUnits(),
+      listMaterials(),
+      listAssignments(),
+      listExamAnnouncements()
+    ]).then(([unitsRes, materialsRes, asgRes, examRes]) => {
       setUnitsList(unitsRes.data || []);
       setMaterials(materialsRes.data || []);
+      setAssignments(asgRes.data || []);
+      setExamNotices(examRes.data || []);
       const err = materialsRes.error || unitsRes.error;
       if (err) setErrorMsg(err.message);
       setLoading(false);
@@ -39,6 +56,16 @@ export default function Materials({ profile }) {
   }, []);
 
   usePortalRefresh(loadMaterialsData);
+
+  const recommendations = useMemo(
+    () =>
+      buildSmartRecommendations(
+        { materials, assignments, examAnnouncements: examNotices },
+        new Date(),
+        4
+      ),
+    [materials, assignments, examNotices, recVersion]
+  );
 
   const unitGroups = useMemo(
     () => groupMaterialsByUnit(unitsList, materials),
@@ -158,7 +185,70 @@ export default function Materials({ profile }) {
       )}
 
       {selectedUnitKey === null ? (
-        <section className="panel">
+        <>
+          {!loading && recommendations.length > 0 && (
+            <section className="panel dashboard-block" style={{ marginBottom: "18px" }}>
+              <div className="panel-title">
+                <div>
+                  <p className="eyebrow" style={{ marginBottom: "4px" }}>
+                    SMART RESOURCE RECOMMENDATIONS
+                  </p>
+                  <h2>Recommended for your upcoming exams &amp; coursework</h2>
+                </div>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    restoreRecommendations();
+                    setRecVersion((v) => v + 1);
+                  }}
+                >
+                  Show all
+                </button>
+              </div>
+              <div className="manage-list">
+                {recommendations.map(({ material: m, reason }) => (
+                  <article className="material-row" key={`rec-${m.id}`}>
+                    <div className="file-icon">{getFileBadge(m.file_name)}</div>
+                    <div className="grow">
+                      <b>{m.title}</b>
+                      <small>
+                        <strong style={{ color: "var(--accent)" }}>Why recommended:</strong> {reason}
+                      </small>
+                    </div>
+                    <div className="material-actions">
+                      <button
+                        type="button"
+                        className="button button-outline small"
+                        onClick={() => setPreviewItem(m)}
+                      >
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        className="button small"
+                        onClick={() => download(m)}
+                      >
+                        Download
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => {
+                          dismissRecommendation(m.id);
+                          setRecVersion((v) => v + 1);
+                        }}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="panel">
           <div className="panel-title">
             <div>
               <h2>Course units ({unitGroups.length})</h2>
@@ -258,6 +348,7 @@ export default function Materials({ profile }) {
             </div>
           )}
         </section>
+        </>
       ) : (
         <>
           <div className="unit-toolbar">

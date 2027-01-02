@@ -7,6 +7,7 @@ import {
   getLessonStatus,
   getScheduleBriefing
 } from "./validation.js";
+import { detectScheduleClashes, generateRevisionQuiz } from "./ecosystemInsights.js";
 
 const STOP_WORDS = new Set([
   "a", "an", "the", "is", "are", "was", "were", "be", "been", "to", "of", "in",
@@ -514,8 +515,50 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
       return `• ${p.author_name || "Member"}: ${preview || "Shared media"}${extraTag}`;
     });
     return {
-      text: `Latest Class Timeline activity (${timelinePosts.length}):\n${latest.join("\n")}`,
+      text: `Latest Class Timeline activity (${timelinePosts.length}):\n${latest.join("\n")}\n\nSource: Group Class Timeline`,
       actions: [{ label: "Open Timeline", to: "/timeline" }]
+    };
+  }
+
+  // 2e. Practice Revision Quiz intent (4.1 Academic Assistant Quiz Support)
+  if (/\b(quiz|practice\s+questions?|revision\s+questions?|test\s+me|flashcards?|study\s+plan|study\s+hub|analytics)\b/.test(lower)) {
+    const topicTokens = tokens.filter(
+      (t) => !["quiz", "practice", "questions", "question", "revision", "test", "study", "plan", "hub", "analytics"].includes(t)
+    );
+    const quiz = generateRevisionQuiz(topicTokens.join(" "));
+    const sample = quiz.slice(0, 2);
+    const formatted = sample
+      .map(
+        (q, i) =>
+          `Q${i + 1} [${q.unit}]: ${q.question}\n` +
+          q.options.map((opt, idx) => `  ${String.fromCharCode(65 + idx)}) ${opt}`).join("\n") +
+          `\n  Answer: ${String.fromCharCode(65 + q.answerIndex)} — ${q.explanation}`
+      )
+      .join("\n\n");
+    return {
+      text: `Here is a quick revision quiz from your Data Science units:\n\n${formatted}\n\nNote: Verify definitions with your lecturer's uploaded PDFs on Materials.`,
+      actions: [
+        { label: "Open Interactive Study Hub & Quiz", to: "/study-hub" },
+        { label: "Open Materials", to: "/materials" }
+      ]
+    };
+  }
+
+  // 2f. Timetable / Exam clash check intent
+  if (/\b(clash|overlap|conflict)\b/.test(lower)) {
+    const { allClashes } = detectScheduleClashes(lessons, examAnnouncements);
+    if (allClashes.length === 0) {
+      return {
+        text: "Good news — no overlapping timetable slots or exam clashes were found in the current schedule.",
+        actions: [{ label: "Open Timetable", to: "/timetable" }]
+      };
+    }
+    return {
+      text: `Detected ${allClashes.length} schedule overlap${allClashes.length === 1 ? "" : "s"}:\n${allClashes
+        .slice(0, 4)
+        .map((c) => `• [${c.kind} · ${c.day}] ${c.summary}`)
+        .join("\n")}`,
+      actions: [{ label: "Open Study Hub", to: "/study-hub" }]
     };
   }
 
@@ -865,23 +908,26 @@ export function answerStudentQuestion(rawQuery, context = {}, profile = null, no
     }
     if (snippets.length > 0) {
       return {
-        text: `Here is what I found in the portal:\n\n${snippets.join("\n\n")}`,
+        text: `Here is what I found in your portal sources:\n\n${snippets.join("\n\n")}\n\nSource: Official DeKUT DSA Portal records (verify exact instructions inside each item).`,
         actions
       };
     }
   }
 
-  // 9. Polite fallback
+  // 9. Transparent uncertainty warning & fallback (4.1 Responsible AI Safeguard)
   return {
     text:
-      `I couldn't find an exact match for that${firstName}. Try asking about:\n` +
-      "• CATs & Exams (dates, times, venues, instructions)\n" +
-      "• General notices & class updates\n" +
-      "• Upcoming assignments or deadlines\n" +
-      "• Course materials, notes, or units\n" +
-      "• Next class or weekly timetable\n" +
-      "• Data Science concepts & careers (Python, SQL, ML, Statistics)\n\n" +
-      "If you need direct help from the admin, you can send a message on Write to Admin.",
-    actions: [{ label: "Write to Admin", to: "/feedback" }]
+      `⚠️ Note: I could not find a verified match inside your uploaded course materials or portal records for that question${firstName}.\n\n` +
+      "Try asking about:\n" +
+      "• CATs & Exams (dates, times, venues, invigilators)\n" +
+      "• Practice revision quizzes ('quiz me' or 'revision questions')\n" +
+      "• Timetable clashes, next class, or weekly schedule\n" +
+      "• Course materials, units, or assignment deadlines\n" +
+      "• Data Science concepts (Python, SQL, ML, Statistics)\n\n" +
+      "Please verify critical exam/academic details with your lecturer or on Write to Admin.",
+    actions: [
+      { label: "Open Study Hub", to: "/study-hub" },
+      { label: "Write to Admin", to: "/feedback" }
+    ]
   };
 }

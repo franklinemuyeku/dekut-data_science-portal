@@ -3308,3 +3308,164 @@ a.status-badge:hover {
         animation: none;
     }
 }
+
+/* Smart Academic Ecosystem (Clash Alerts, Study Hub, Insights, Chatbot Tools & Accessibility) */
+:root[data-a11y="high"] {
+    font-size: 18px;
+}
+
+:root[data-a11y="high"] a:focus-visible,
+:root[data-a11y="high"] button:focus-visible,
+:root[data-a11y="high"] input:focus-visible,
+:root[data-a11y="high"] select:focus-visible,
+:root[data-a11y="high"] textarea:focus-visible {
+    outline: 3px solid var(--gold) !important;
+    outline-offset: 2px;
+}
+
+.clash-alert-box {
+    background: var(--danger-bg);
+    border: 1.5px solid #fca5a5;
+    border-left: 5px solid var(--danger);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.88rem;
+}
+
+.insight-card-box {
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.insight-card-box h3 {
+    margin: 0 0 10px;
+    font-size: 0.94rem;
+}
+
+.insight-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.insight-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.84rem;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed var(--border);
+}
+
+.insight-list li:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.study-plan-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    margin: 0;
+    font-weight: 400;
+}
+
+.study-plan-check input[type="checkbox"] {
+    width: auto;
+    margin: 3px 0 0;
+    accent-color: var(--accent);
+}
+
+.study-plan-check .is-done {
+    text-decoration: line-through;
+    opacity: 0.62;
+}
+
+.quiz-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--surface-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.quiz-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.quiz-option {
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-solid);
+    color: var(--ink);
+    font-size: 0.84rem;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s;
+}
+
+.quiz-option.picked {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 600;
+}
+
+.quiz-option.right {
+    border-color: #16a34a;
+    background: var(--ok-bg);
+    color: var(--ok);
+    font-weight: 700;
+}
+
+.quiz-option.wrong {
+    border-color: #dc2626;
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.quiz-explanation {
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.chatbot-msg-tools {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.chatbot-mini-tool {
+    border: 1px solid var(--border);
+    background: var(--surface-solid);
+    color: var(--ink-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.chatbot-mini-tool:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+}

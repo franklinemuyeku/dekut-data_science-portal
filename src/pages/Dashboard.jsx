@@ -262,7 +262,7 @@ export default function Dashboard({ profile }) {
         </div>
       </div>
 
-      <div className="quick-grid quick-grid-6">
+      <div className="quick-grid">
         <Link className="quick-card" to="/timetable">
           <span className="quick-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -274,6 +274,17 @@ export default function Dashboard({ profile }) {
           </span>
           <b>Timetable</b>
           <small>Mon–Fri schedule &amp; PDF export</small>
+        </Link>
+        <Link className="quick-card" to="/study-hub">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20V10" />
+              <path d="M18 20V4" />
+              <path d="M6 20v-4" />
+            </svg>
+          </span>
+          <b>Study Hub &amp; Quiz</b>
+          <small>Analytics, revision planner &amp; quizzes</small>
         </Link>
         <Link className="quick-card" to="/assignments">
           <span className="quick-icon" aria-hidden="true">
@@ -316,6 +327,16 @@ export default function Dashboard({ profile }) {
           </span>
           <b>Class Timeline ({timelineCount})</b>
           <small>Notes, study links &amp; media share</small>
+        </Link>
+        <Link className="quick-card" to="/profile">
+          <span className="quick-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </span>
+          <b>My Account</b>
+          <small>Profile pic, phone &amp; hostel info</small>
         </Link>
         <Link className="quick-card" to="/feedback">
           <span className="quick-icon" aria-hidden="true">
