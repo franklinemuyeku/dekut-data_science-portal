@@ -32,9 +32,13 @@ import {
   removeUnit,
   runScheduledPushNow,
   testAdminPushBroadcast,
+  updateAnnouncement,
+  updateAssignment,
+  updateExamAnnouncement,
   updateFestiveSettings,
   updateLesson,
   updateMaterialItem,
+  updateUnit,
   uploadMaterialItem
 } from "../services/portalApi";
 import {
@@ -97,10 +101,19 @@ export default function Admin() {
   const [editingLessonId, setEditingLessonId] = useState(null);
   const lessonFormRef = useRef(null);
   const [assignment, setAssignment] = useState(EMPTY_ASSIGNMENT);
+  const [assignmentUnitCustom, setAssignmentUnitCustom] = useState(false);
+  const [editingAssignmentItem, setEditingAssignmentItem] = useState(null);
+  const assignmentFormRef = useRef(null);
   const [assignmentFile, setAssignmentFile] = useState(null);
   const [notice, setNotice] = useState(EMPTY_NOTICE);
+  const [editingNoticeId, setEditingNoticeId] = useState(null);
+  const noticeFormRef = useRef(null);
   const [examNotice, setExamNotice] = useState(EMPTY_EXAM_NOTICE);
+  const [editingExamId, setEditingExamId] = useState(null);
+  const examFormRef = useRef(null);
   const [unitForm, setUnitForm] = useState(EMPTY_UNIT);
+  const [editingUnitId, setEditingUnitId] = useState(null);
+  const unitFormRef = useRef(null);
   const [material, setMaterial] = useState(EMPTY_MATERIAL);
   const [editingMaterialItem, setEditingMaterialItem] = useState(null);
   const materialFormRef = useRef(null);
@@ -295,26 +308,53 @@ export default function Admin() {
     setLesson(EMPTY_LESSON);
   }
 
-  async function handleCreateUnit(e) {
+  function getUnitLabel(u) {
+    return u.code ? `${u.code} · ${u.name}` : u.name;
+  }
+
+  async function saveUnit(e) {
     e.preventDefault();
     setStatus(null);
     if (!unitForm.name.trim()) {
       return setStatus({ type: "error", text: "Enter a unit name first." });
     }
     setBusy("unit");
-    const { data, error } = await createUnit(unitForm);
+    const { data, error } = editingUnitId
+      ? await updateUnit(editingUnitId, unitForm)
+      : await createUnit(unitForm);
     setBusy("");
     if (error) {
       setStatus({ type: "error", text: error.message });
     } else {
       const created = Array.isArray(data) ? data[0] : data;
-      setStatus({ type: "success", text: `Unit "${unitForm.name.trim()}" created.` });
+      setStatus({
+        type: "success",
+        text: editingUnitId
+          ? `Unit "${unitForm.name.trim()}" updated.`
+          : `Unit "${unitForm.name.trim()}" created.`
+      });
+      setEditingUnitId(null);
       setUnitForm(EMPTY_UNIT);
       if (created?.id) {
         setMaterial((prev) => ({ ...prev, unit_id: created.id, unit: created.name }));
       }
       await loadAll({ preserveSuccess: true });
     }
+  }
+
+  function startEditUnit(unitItem) {
+    setEditingUnitId(unitItem.id);
+    setUnitForm({
+      name: unitItem.name || "",
+      code: unitItem.code || "",
+      description: unitItem.description || ""
+    });
+    unitFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditUnit() {
+    setEditingUnitId(null);
+    setUnitForm(EMPTY_UNIT);
   }
 
   async function handleDeleteUnit(unitItem) {
@@ -397,37 +437,81 @@ export default function Admin() {
     }
   }
 
-  async function addNotice(e) {
+  async function saveNotice(e) {
     e.preventDefault();
     setStatus(null);
     setBusy("notice");
-    const { error } = await createAnnouncement(notice);
-    setBusy("");
-    if (error) {
-      setStatus({ type: "error", text: error.message });
-    } else {
-      setStatus({ type: "success", text: "Announcement published." });
-      setNotice(EMPTY_NOTICE);
-      await loadAll({ preserveSuccess: true });
-    }
-  }
-
-  async function addExamNotice(e) {
-    e.preventDefault();
-    setStatus(null);
-    setBusy("exam_notice");
-    const { error } = await createExamAnnouncement(examNotice);
+    const { error } = editingNoticeId
+      ? await updateAnnouncement(editingNoticeId, notice)
+      : await createAnnouncement(notice);
     setBusy("");
     if (error) {
       setStatus({ type: "error", text: error.message });
     } else {
       setStatus({
         type: "success",
-        text: `${examNotice.exam_type} special announcement published to Dashboard.`
+        text: editingNoticeId ? "Announcement updated." : "Announcement published."
       });
+      setEditingNoticeId(null);
+      setNotice(EMPTY_NOTICE);
+      await loadAll({ preserveSuccess: true });
+    }
+  }
+
+  function startEditNotice(item) {
+    setEditingNoticeId(item.id);
+    setNotice({
+      title: item.title || "",
+      body: item.body || ""
+    });
+    noticeFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditNotice() {
+    setEditingNoticeId(null);
+    setNotice(EMPTY_NOTICE);
+  }
+
+  async function saveExamNotice(e) {
+    e.preventDefault();
+    setStatus(null);
+    setBusy("exam_notice");
+    const { error } = editingExamId
+      ? await updateExamAnnouncement(editingExamId, examNotice)
+      : await createExamAnnouncement(examNotice);
+    setBusy("");
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+    } else {
+      setStatus({
+        type: "success",
+        text: editingExamId
+          ? `${examNotice.exam_type} announcement updated.`
+          : `${examNotice.exam_type} special announcement published to Dashboard.`
+      });
+      setEditingExamId(null);
       setExamNotice(EMPTY_EXAM_NOTICE);
       await loadAll({ preserveSuccess: true });
     }
+  }
+
+  function startEditExam(item) {
+    setEditingExamId(item.id);
+    setExamNotice({
+      exam_type: item.exam_type || "CAT",
+      unit: item.unit || "",
+      title: item.title || "",
+      exam_date: item.exam_date || "",
+      start_time: String(item.start_time || "").slice(0, 5),
+      venue: item.venue || "",
+      notes: item.notes || ""
+    });
+    examFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditExam() {
+    setEditingExamId(null);
+    setExamNotice(EMPTY_EXAM_NOTICE);
   }
 
   async function deleteExamNotice(id) {
@@ -450,21 +534,52 @@ export default function Admin() {
     }
   }
 
-  async function addAssignment(e) {
+  async function saveAssignment(e) {
     e.preventDefault();
     setStatus(null);
     setBusy("assignment");
-    const { error } = await createAssignment(assignment, assignmentFile);
+    const { error } = editingAssignmentItem
+      ? await updateAssignment(editingAssignmentItem, assignment, assignmentFile)
+      : await createAssignment(assignment, assignmentFile);
     setBusy("");
     if (error) {
       setStatus({ type: "error", text: error.message });
     } else {
-      setStatus({ type: "success", text: "Assignment reminder posted." });
+      setStatus({
+        type: "success",
+        text: editingAssignmentItem ? "Assignment updated." : "Assignment reminder posted."
+      });
+      setEditingAssignmentItem(null);
       setAssignment(EMPTY_ASSIGNMENT);
+      setAssignmentUnitCustom(false);
       setAssignmentFile(null);
       e.target.reset();
       await loadAll({ preserveSuccess: true });
     }
+  }
+
+  function startEditAssignment(item) {
+    const unitLabels = new Set(units.map((u) => getUnitLabel(u)));
+    const hasCustomUnit = Boolean(item.unit && !unitLabels.has(item.unit));
+    setEditingAssignmentItem(item);
+    setAssignmentUnitCustom(hasCustomUnit);
+    setAssignment({
+      title: item.title || "",
+      unit: item.unit || "",
+      lecturer: item.lecturer || "",
+      due_date: item.due_date || "",
+      due_time: String(item.due_time || "").slice(0, 5),
+      instructions: item.instructions || ""
+    });
+    setAssignmentFile(null);
+    assignmentFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditAssignment() {
+    setEditingAssignmentItem(null);
+    setAssignment(EMPTY_ASSIGNMENT);
+    setAssignmentUnitCustom(false);
+    setAssignmentFile(null);
   }
 
   async function deleteAssignment(item) {
@@ -822,6 +937,25 @@ export default function Admin() {
                 </option>
               ))}
             </select>
+            <label>Quick-pick registered unit (optional — fills lesson title)</label>
+            <select
+              value=""
+              onChange={(e) => {
+                if (e.target.value) {
+                  setLesson({ ...lesson, title: e.target.value });
+                }
+              }}
+            >
+              <option value="">-- Choose a unit to fill title --</option>
+              {units.map((u) => {
+                const label = getUnitLabel(u);
+                return (
+                  <option key={u.id} value={label}>
+                    {label}
+                  </option>
+                );
+              })}
+            </select>
             <label>Lesson / unit title</label>
             <input
               required
@@ -888,9 +1022,9 @@ export default function Admin() {
           </form>
         </section>
 
-        <section className="panel">
-          <h2>Post assignment reminder</h2>
-          <form onSubmit={addAssignment}>
+        <section className="panel" ref={assignmentFormRef}>
+          <h2>{editingAssignmentItem ? "Edit assignment reminder" : "Post assignment reminder"}</h2>
+          <form onSubmit={saveAssignment}>
             <label>Assignment title</label>
             <input
               required
@@ -901,11 +1035,37 @@ export default function Admin() {
             <div className="two-inputs">
               <div>
                 <label>Unit / course</label>
-                <input
-                  value={assignment.unit}
-                  onChange={(e) => setAssignment({ ...assignment, unit: e.target.value })}
-                  placeholder="e.g. CDS 2104"
-                />
+                <select
+                  value={assignmentUnitCustom ? "__CUSTOM__" : assignment.unit}
+                  onChange={(e) => {
+                    if (e.target.value === "__CUSTOM__") {
+                      setAssignmentUnitCustom(true);
+                      setAssignment({ ...assignment, unit: "" });
+                    } else {
+                      setAssignmentUnitCustom(false);
+                      setAssignment({ ...assignment, unit: e.target.value });
+                    }
+                  }}
+                >
+                  <option value="">General / No specific unit</option>
+                  {units.map((u) => {
+                    const label = getUnitLabel(u);
+                    return (
+                      <option key={u.id} value={label}>
+                        {label}
+                      </option>
+                    );
+                  })}
+                  <option value="__CUSTOM__">+ Type custom unit name...</option>
+                </select>
+                {assignmentUnitCustom && (
+                  <input
+                    style={{ marginTop: "6px" }}
+                    value={assignment.unit}
+                    onChange={(e) => setAssignment({ ...assignment, unit: e.target.value })}
+                    placeholder="e.g. CDS 2104 · Statistical Learning"
+                  />
+                )}
               </div>
               <div>
                 <label>Lecturer (optional)</label>
@@ -942,7 +1102,16 @@ export default function Admin() {
               onChange={(e) => setAssignment({ ...assignment, instructions: e.target.value })}
               placeholder="Explain what to submit and where..."
             />
-            <label>Attach assignment photo or PDF (optional)</label>
+            <label>
+              {editingAssignmentItem
+                ? "Replace attachment (optional — leave empty to keep current)"
+                : "Attach assignment photo or PDF (optional)"}
+            </label>
+            {editingAssignmentItem?.file_name && (
+              <small className="muted" style={{ display: "block", marginBottom: "6px" }}>
+                Current file: <strong>{editingAssignmentItem.file_name}</strong>
+              </small>
+            )}
             <input
               type="file"
               accept="image/*,.pdf,application/pdf"
@@ -953,15 +1122,30 @@ export default function Admin() {
                 Attached: <strong>{assignmentFile.name}</strong> ({formatFileSize(assignmentFile.size)})
               </small>
             )}
-            <button className="button" disabled={busy === "assignment"}>
-              {busy === "assignment" ? "Posting…" : "Post assignment reminder"}
-            </button>
+            <div className="topbar-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="button" disabled={busy === "assignment"}>
+                {busy === "assignment"
+                  ? "Saving…"
+                  : editingAssignmentItem
+                    ? "Save changes"
+                    : "Post assignment reminder"}
+              </button>
+              {editingAssignmentItem && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={cancelEditAssignment}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </section>
 
-        <section className="panel">
-          <h2>Create a course unit</h2>
-          <form onSubmit={handleCreateUnit}>
+        <section className="panel" ref={unitFormRef}>
+          <h2>{editingUnitId ? "Edit course unit" : "Create a course unit"}</h2>
+          <form onSubmit={saveUnit}>
             <label>Unit name</label>
             <input
               required
@@ -982,9 +1166,24 @@ export default function Admin() {
               onChange={(e) => setUnitForm({ ...unitForm, description: e.target.value })}
               placeholder="Brief overview of what students will find in this unit..."
             />
-            <button className="button" disabled={busy === "unit"}>
-              {busy === "unit" ? "Creating…" : "Create unit"}
-            </button>
+            <div className="topbar-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="button" disabled={busy === "unit"}>
+                {busy === "unit"
+                  ? "Saving…"
+                  : editingUnitId
+                    ? "Save unit changes"
+                    : "Create unit"}
+              </button>
+              {editingUnitId && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={cancelEditUnit}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </section>
 
@@ -1087,9 +1286,32 @@ export default function Admin() {
           </form>
         </section>
 
-        <section className="panel admin-panel-wide">
-          <h2>Post class change / announcement</h2>
-          <form onSubmit={addNotice}>
+        <section className="panel admin-panel-wide" ref={noticeFormRef}>
+          <h2>{editingNoticeId ? "Edit class change / announcement" : "Post class change / announcement"}</h2>
+          <form onSubmit={saveNotice}>
+            <label>Tag a unit (optional — prepends unit to title)</label>
+            <select
+              value=""
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setNotice((prev) => ({
+                  ...prev,
+                  title: prev.title.includes(e.target.value)
+                    ? prev.title
+                    : `${e.target.value}: ${prev.title}`.replace(/:\s*$/, " — ")
+                }));
+              }}
+            >
+              <option value="">-- Choose a unit (optional) --</option>
+              {units.map((u) => {
+                const label = getUnitLabel(u);
+                return (
+                  <option key={u.id} value={label}>
+                    {label}
+                  </option>
+                );
+              })}
+            </select>
             <label>Announcement title</label>
             <input
               required
@@ -1105,18 +1327,33 @@ export default function Admin() {
               onChange={(e) => setNotice({ ...notice, body: e.target.value })}
               placeholder="Share rescheduled times, room changes, or class cancellations..."
             />
-            <button className="button" disabled={busy === "notice"}>
-              {busy === "notice" ? "Publishing…" : "Publish announcement"}
-            </button>
+            <div className="topbar-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="button" disabled={busy === "notice"}>
+                {busy === "notice"
+                  ? "Saving…"
+                  : editingNoticeId
+                    ? "Save announcement changes"
+                    : "Publish announcement"}
+              </button>
+              {editingNoticeId && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={cancelEditNotice}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </section>
 
-        <section className="panel admin-panel-wide">
-          <h2>Post CAT / Exam special announcement</h2>
+        <section className="panel admin-panel-wide" ref={examFormRef}>
+          <h2>{editingExamId ? "Edit CAT / Exam announcement" : "Post CAT / Exam special announcement"}</h2>
           <p className="muted" style={{ marginTop: "-6px", marginBottom: "12px", fontSize: "0.86rem" }}>
             Appears exclusively in the CATs &amp; Exams block on the student dashboard and sends early arrival reminders before start time.
           </p>
-          <form onSubmit={addExamNotice}>
+          <form onSubmit={saveExamNotice}>
             <div className="two-inputs">
               <div>
                 <label>Assessment type</label>
@@ -1135,8 +1372,12 @@ export default function Admin() {
                   onChange={(e) => setExamNotice({ ...examNotice, unit: e.target.value })}
                 >
                   <option value="">General / No specific unit</option>
+                  {examNotice.unit &&
+                    !units.some((u) => getUnitLabel(u) === examNotice.unit) && (
+                      <option value={examNotice.unit}>{examNotice.unit}</option>
+                    )}
                   {units.map((u) => {
-                    const label = u.code ? `${u.code} · ${u.name}` : u.name;
+                    const label = getUnitLabel(u);
                     return (
                       <option key={u.id} value={label}>
                         {label}
@@ -1186,9 +1427,24 @@ export default function Admin() {
               onChange={(e) => setExamNotice({ ...examNotice, notes: e.target.value })}
               placeholder="e.g. Carry student ID & scientific calculator. Arrive 20 minutes early."
             />
-            <button className="button" disabled={busy === "exam_notice"}>
-              {busy === "exam_notice" ? "Publishing…" : `Publish ${examNotice.exam_type} announcement`}
-            </button>
+            <div className="topbar-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="button" disabled={busy === "exam_notice"}>
+                {busy === "exam_notice"
+                  ? "Saving…"
+                  : editingExamId
+                    ? `Save ${examNotice.exam_type} changes`
+                    : `Publish ${examNotice.exam_type} announcement`}
+              </button>
+              {editingExamId && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={cancelEditExam}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </section>
       </div>
@@ -1332,9 +1588,18 @@ export default function Admin() {
                     {a.file_name ? ` · ${a.file_name}` : ""}
                   </small>
                 </div>
-                <button className="text-button" onClick={() => deleteAssignment(a)}>
-                  Delete
-                </button>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => startEditAssignment(a)}
+                  >
+                    Edit
+                  </button>
+                  <button className="text-button" onClick={() => deleteAssignment(a)}>
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -1372,6 +1637,13 @@ export default function Admin() {
                       onClick={() => selectUnitForUpload(u)}
                     >
                       Upload here
+                    </button>
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => startEditUnit(u)}
+                    >
+                      Edit
                     </button>
                     <button
                       type="button"
@@ -1446,9 +1718,18 @@ export default function Admin() {
                   <b>{n.title}</b>
                   <small>{new Date(n.created_at).toLocaleString()}</small>
                 </div>
-                <button className="text-button" onClick={() => deleteNotice(n.id)}>
-                  Delete
-                </button>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => startEditNotice(n)}
+                  >
+                    Edit
+                  </button>
+                  <button className="text-button" onClick={() => deleteNotice(n.id)}>
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -1473,9 +1754,18 @@ export default function Admin() {
                     {ex.venue ? ` · ${ex.venue}` : ""}
                   </small>
                 </div>
-                <button className="text-button" onClick={() => deleteExamNotice(ex.id)}>
-                  Delete
-                </button>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => startEditExam(ex)}
+                  >
+                    Edit
+                  </button>
+                  <button className="text-button" onClick={() => deleteExamNotice(ex.id)}>
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>

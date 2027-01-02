@@ -4,7 +4,13 @@ import {
   getCachedFestiveSettings,
   subscribeFestiveSettings
 } from "../services/portalApi";
-import { HOLIDAY_THEMES, resolveActiveHoliday } from "../utils/holidays";
+import {
+  HOLIDAY_THEMES,
+  getUserFestiveEnabled,
+  resolveActiveHoliday,
+  setUserFestiveEnabled,
+  subscribeUserFestiveEnabled
+} from "../utils/holidays";
 
 const LIGHT_BULBS = Array.from({ length: 16 }, (_, i) => i);
 
@@ -162,16 +168,19 @@ function buildShootingStars(count = 16) {
 
 export default function FestiveGreeting({ profile }) {
   const [settings, setSettings] = useState(() => getCachedFestiveSettings());
+  const [userEnabled, setUserEnabled] = useState(() => getUserFestiveEnabled());
   const [jokeIndex, setJokeIndex] = useState(0);
   const [popupDismissed, setPopupDismissed] = useState(false);
 
   useEffect(() => {
-    const unsub = subscribeFestiveSettings(setSettings);
+    const unsubAdmin = subscribeFestiveSettings(setSettings);
+    const unsubUser = subscribeUserFestiveEnabled(setUserEnabled);
     fetchFestiveSettings();
     const onRefresh = () => fetchFestiveSettings();
     window.addEventListener("dsa-portal-refresh", onRefresh);
     return () => {
-      unsub();
+      unsubAdmin();
+      unsubUser();
       window.removeEventListener("dsa-portal-refresh", onRefresh);
     };
   }, []);
@@ -205,7 +214,7 @@ export default function FestiveGreeting({ profile }) {
     [holiday]
   );
 
-  if (!settings?.enabled || !holiday) {
+  if (!settings?.enabled || !userEnabled || !holiday) {
     return null;
   }
 
@@ -356,6 +365,15 @@ export default function FestiveGreeting({ profile }) {
               title="Tap for a fun holiday pop-up message"
             >
               {badgeText}
+            </button>
+            <button
+              type="button"
+              className="festive-hide-btn"
+              onClick={() => setUserFestiveEnabled(false)}
+              title="Switch off festive & holiday visuals"
+              aria-label="Switch off festive visuals"
+            >
+              Hide visuals ✕
             </button>
             {holiday.showTrees ? (
               <div className="festive-banner-tree" aria-hidden="true">

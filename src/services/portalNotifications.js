@@ -848,3 +848,31 @@ export async function notifyMaterialDownloaded(item) {
     renotify: true
   });
 }
+
+export async function checkReviewedStudentFeedbackAlerts(myReviews = [], admissionNumber = "") {
+  if (typeof window === "undefined" || !admissionNumber || !Array.isArray(myReviews)) {
+    return [];
+  }
+  const cleanAdm = String(admissionNumber).trim().toUpperCase();
+  const seenKey = `dsa_seen_reviewed_reviews_v1_${cleanAdm}`;
+  const seenSet = new Set(readJsonStorage(seenKey, []));
+
+  const reviewedRows = myReviews.filter((r) => r?.id && r.status === "reviewed");
+  const newlyReviewed = reviewedRows.filter((r) => !seenSet.has(r.id));
+
+  for (const r of newlyReviewed) {
+    seenSet.add(r.id);
+    await showPortalNotification({
+      title: "Review marked reviewed & worked on!",
+      body: `[${r.category}] ${r.subject} — The portal admin has reviewed your request and is working on it.`,
+      tag: `rev-done-${r.id}`,
+      to: "/feedback",
+      renotify: true
+    });
+  }
+
+  if (newlyReviewed.length > 0) {
+    writeJsonStorage(seenKey, Array.from(seenSet));
+  }
+  return newlyReviewed;
+}

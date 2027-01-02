@@ -7,6 +7,11 @@ import {
   subscribeInstallAndAlertState
 } from "../services/portalNotifications";
 import { getTheme, subscribeTheme, toggleTheme } from "../utils/theme";
+import {
+  getUserFestiveEnabled,
+  subscribeUserFestiveEnabled,
+  toggleUserFestiveEnabled
+} from "../utils/holidays";
 
 const DEFAULT_APK_PATH = "/downloads/dsa-portal.apk";
 
@@ -20,9 +25,11 @@ export default function DownloadApk({ isAuthenticated = false }) {
   const [checkingApk, setCheckingApk] = useState(configuredUrl === DEFAULT_APK_PATH);
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [theme, setThemeState] = useState(() => getTheme());
+  const [festiveVisualsOn, setFestiveVisualsOn] = useState(() => getUserFestiveEnabled());
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
   useEffect(() => subscribeTheme(setThemeState), []);
+  useEffect(() => subscribeUserFestiveEnabled(setFestiveVisualsOn), []);
 
   useEffect(() => {
     if (configuredUrl !== DEFAULT_APK_PATH) {
@@ -58,13 +65,22 @@ export default function DownloadApk({ isAuthenticated = false }) {
       <section className="auth-card" style={{ width: "min(100%, 560px)" }}>
         <div className="auth-card-top">
           <div className="logo-mark" style={{ marginBottom: 0 }}>DSA</div>
-          <button
-            type="button"
-            className="button button-outline small"
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
-          </button>
+          <div className="topbar-actions" style={{ gap: "6px" }}>
+            <button
+              type="button"
+              className="button button-outline small"
+              onClick={toggleUserFestiveEnabled}
+            >
+              {festiveVisualsOn ? "✨ Visuals On" : "✨ Visuals Off"}
+            </button>
+            <button
+              type="button"
+              className="button button-outline small"
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
+            </button>
+          </div>
         </div>
 
         <p className="eyebrow">DEKUT DATA SCIENCE &amp; ANALYTICS</p>

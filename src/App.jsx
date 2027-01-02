@@ -8,12 +8,14 @@ import {
   listExamAnnouncements,
   listLessons,
   listMaterials,
+  listMyReviews,
   listTimelinePosts,
   recordInstalledAppOpenUsage,
   subscribePortalAuth
 } from "./services/portalApi";
 import {
   checkPortalRemindersNow,
+  checkReviewedStudentFeedbackAlerts,
   enablePortalNotifications,
   ensureWebPushSubscription,
   getInstallAndAlertState,
@@ -51,6 +53,7 @@ export default function App() {
     usingCachedData: false,
     lastSyncedAt: null
   }));
+  const [reviewedAlert, setReviewedAlert] = useState(null);
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const navigate = useNavigate();
 
@@ -88,7 +91,18 @@ export default function App() {
       examAnnouncements: examRes.data || [],
       timelinePosts: timelineRes.data || []
     });
-  }, []);
+
+    if (profile?.admission_number && !isAdminAdmission(profile.admission_number)) {
+      const { data: myReviews } = await listMyReviews(profile.admission_number);
+      const newlyReviewed = await checkReviewedStudentFeedbackAlerts(
+        myReviews || [],
+        profile.admission_number
+      );
+      if (newlyReviewed.length > 0) {
+        setReviewedAlert(newlyReviewed[0]);
+      }
+    }
+  }, [profile?.admission_number]);
 
   useEffect(() => {
     syncPortalReminders();
@@ -179,6 +193,33 @@ export default function App() {
         </div>
       )}
       <FestiveGreeting profile={profile} />
+      {isAuthenticated && reviewedAlert && (
+        <div className="review-alert-banner" role="alert">
+          <span>
+            <strong>Review Update:</strong> &ldquo;{reviewedAlert.subject}&rdquo; has been marked{" "}
+            <strong>Reviewed &amp; Worked On</strong> by the administrator!
+          </span>
+          <div className="pwa-banner-actions">
+            <button
+              type="button"
+              className="button small"
+              onClick={() => {
+                setReviewedAlert(null);
+                navigate("/feedback");
+              }}
+            >
+              View Queue
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setReviewedAlert(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {showInstallPromptBanner && (
         <div className="pwa-banner" role="region" aria-label="App installation and phone notifications">
           <span>

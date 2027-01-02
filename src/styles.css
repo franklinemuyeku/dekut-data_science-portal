@@ -173,6 +173,71 @@ p {
     color: #fde047;
 }
 
+.review-alert-banner {
+    position: relative;
+    z-index: 4;
+    background: linear-gradient(90deg, #14532d, #166534);
+    color: #ecfdf5;
+    padding: 9px max(3vw, 18px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    border-bottom: 2px solid var(--gold);
+}
+
+.review-alert-banner strong {
+    color: #fde047;
+}
+
+.review-alert-banner .link-button {
+    color: #fef08a;
+}
+
+.review-queue-item {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--surface-solid);
+}
+
+.review-queue-item.is-reviewed {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+}
+
+.review-queue-item.is-queued {
+    border-left: 4px solid var(--gold);
+}
+
+.review-queue-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.review-queue-msg {
+    margin: 6px 0 8px;
+    white-space: pre-wrap;
+    font-size: 0.9rem;
+}
+
+.review-queue-note {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+}
+
+.review-queue-note.ok {
+    color: var(--accent);
+}
+
 /* Top Navigation */
 .topbar {
     min-height: 62px;
@@ -2662,6 +2727,23 @@ a.status-badge:hover {
 .festive-year-pill:hover {
     transform: translateY(-1px) scale(1.03);
     filter: brightness(1.05);
+}
+
+.festive-hide-btn {
+    border: 1px solid rgba(255, 255, 255, 0.36);
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease;
+}
+
+.festive-hide-btn:hover {
+    background: rgba(0, 0, 0, 0.45);
 }
 
 .festive-garland-bar {

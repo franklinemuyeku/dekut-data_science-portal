@@ -14,6 +14,11 @@ import {
 } from "../services/portalNotifications";
 import { getTheme, subscribeTheme, toggleTheme } from "../utils/theme";
 import {
+  getUserFestiveEnabled,
+  subscribeUserFestiveEnabled,
+  toggleUserFestiveEnabled
+} from "../utils/holidays";
+import {
   ADMISSION_NUMBER_EXAMPLE,
   extractAdmissionYear,
   isValidDataScienceAdmission,
@@ -29,10 +34,12 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [theme, setThemeState] = useState(() => getTheme());
+  const [festiveVisualsOn, setFestiveVisualsOn] = useState(() => getUserFestiveEnabled());
   const navigate = useNavigate();
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
   useEffect(() => subscribeTheme(setThemeState), []);
+  useEffect(() => subscribeUserFestiveEnabled(setFestiveVisualsOn), []);
 
   const firstNameOk = isValidEnteredName(firstName);
   const admissionOk = isValidDataScienceAdmission(admission);
@@ -74,14 +81,24 @@ export default function Login() {
       <section className="auth-card">
         <div className="auth-card-top">
           <div className="logo-mark" style={{ marginBottom: 0 }}>DSA</div>
-          <button
-            type="button"
-            className="button button-outline small"
-            onClick={toggleTheme}
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
-          </button>
+          <div className="topbar-actions" style={{ gap: "6px" }}>
+            <button
+              type="button"
+              className="button button-outline small"
+              onClick={toggleUserFestiveEnabled}
+              title={festiveVisualsOn ? "Switch off festive visuals" : "Switch on festive visuals"}
+            >
+              {festiveVisualsOn ? "✨ Visuals On" : "✨ Visuals Off"}
+            </button>
+            <button
+              type="button"
+              className="button button-outline small"
+              onClick={toggleTheme}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
+            </button>
+          </div>
         </div>
         <p className="eyebrow">DATA SCIENCE AND ANALYTICS PORTAL</p>
         <h1>Student Sign in</h1>

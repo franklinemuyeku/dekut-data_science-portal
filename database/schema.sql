@@ -1832,3 +1832,165 @@ where not exists (
   where e.exam_date = v.exam_date::date
     and upper(trim(e.title)) = upper(trim(v.title))
 );
+
+-- Update RPCs so admin can edit units, assignments, announcements, and CATs/Exams,
+-- and student RPC so students see their submitted review queue & reviewed alerts.
+create or replace function public.admin_update_unit(
+  p_email text,
+  p_admission text,
+  p_id uuid,
+  p_name text,
+  p_code text default '',
+  p_description text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_name text;
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can edit course units.';
+  end if;
+  clean_name := trim(coalesce(p_name, ''));
+  if clean_name = '' then
+    raise exception 'Unit name is required.';
+  end if;
+
+  update public.units
+  set
+    name = clean_name,
+    code = nullif(trim(coalesce(p_code, '')), ''),
+    description = nullif(trim(coalesce(p_description, '')), '')
+  where id = p_id;
+
+  update public.materials
+  set unit = clean_name
+  where unit_id = p_id;
+end;
+$$;
+
+create or replace function public.admin_update_assignment(
+  p_email text,
+  p_admission text,
+  p_id uuid,
+  p_title text,
+  p_unit text default '',
+  p_lecturer text default '',
+  p_due_date date default null,
+  p_due_time time default null,
+  p_instructions text default '',
+  p_file_path text default null,
+  p_file_name text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can edit assignments.';
+  end if;
+  update public.assignments
+  set
+    title = trim(coalesce(p_title, title)),
+    unit = nullif(trim(coalesce(p_unit, '')), ''),
+    lecturer = nullif(trim(coalesce(p_lecturer, '')), ''),
+    due_date = coalesce(p_due_date, due_date),
+    due_time = p_due_time,
+    instructions = nullif(trim(coalesce(p_instructions, '')), ''),
+    file_path = coalesce(nullif(trim(coalesce(p_file_path, '')), ''), file_path),
+    file_name = coalesce(nullif(trim(coalesce(p_file_name, '')), ''), file_name)
+  where id = p_id;
+end;
+$$;
+
+create or replace function public.admin_update_announcement(
+  p_email text,
+  p_admission text,
+  p_id uuid,
+  p_title text,
+  p_body text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can edit announcements.';
+  end if;
+  update public.announcements
+  set
+    title = trim(coalesce(p_title, title)),
+    body = trim(coalesce(p_body, body))
+  where id = p_id;
+end;
+$$;
+
+create or replace function public.admin_update_exam_announcement(
+  p_email text,
+  p_admission text,
+  p_id uuid,
+  p_exam_type text,
+  p_unit text,
+  p_title text,
+  p_exam_date date,
+  p_start_time time,
+  p_venue text default '',
+  p_notes text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  clean_type text;
+begin
+  if not public.is_designated_admin_credentials(p_email, p_admission) then
+    raise exception 'Only the portal administrator can edit CATs or Exams.';
+  end if;
+  clean_type := case when upper(trim(coalesce(p_exam_type, ''))) = 'EXAM' then 'EXAM' else 'CAT' end;
+
+  update public.exam_announcements
+  set
+    exam_type = clean_type,
+    unit = nullif(trim(coalesce(p_unit, '')), ''),
+    title = trim(coalesce(p_title, title)),
+    exam_date = coalesce(p_exam_date, exam_date),
+    start_time = coalesce(p_start_time, start_time),
+    venue = nullif(trim(coalesce(p_venue, '')), ''),
+    notes = nullif(trim(coalesce(p_notes, '')), '')
+  where id = p_id;
+end;
+$$;
+
+create or replace function public.portal_list_my_reviews(p_admission text)
+returns setof public.student_reviews
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.student_reviews
+  where upper(trim(admission_number)) = upper(trim(coalesce(p_admission, '')))
+  order by created_at desc
+  limit 50;
+$$;
+
+revoke all on function public.admin_update_unit(text, text, uuid, text, text, text) from public;
+grant execute on function public.admin_update_unit(text, text, uuid, text, text, text) to anon, authenticated;
+revoke all on function public.admin_update_assignment(text, text, uuid, text, text, text, date, time, text, text, text) from public;
+grant execute on function public.admin_update_assignment(text, text, uuid, text, text, text, date, time, text, text, text) to anon, authenticated;
+revoke all on function public.admin_update_announcement(text, text, uuid, text, text) from public;
+grant execute on function public.admin_update_announcement(text, text, uuid, text, text) to anon, authenticated;
+revoke all on function public.admin_update_exam_announcement(text, text, uuid, text, text, text, date, time, text, text) from public;
+grant execute on function public.admin_update_exam_announcement(text, text, uuid, text, text, text, date, time, text, text) to anon, authenticated;
+revoke all on function public.portal_list_my_reviews(text) from public;
+grant execute on function public.portal_list_my_reviews(text) to anon, authenticated;

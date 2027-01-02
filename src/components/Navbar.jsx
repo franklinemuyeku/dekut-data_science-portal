@@ -10,6 +10,11 @@ import {
   subscribeInstallAndAlertState
 } from "../services/portalNotifications";
 import { getTheme, subscribeTheme, toggleTheme } from "../utils/theme";
+import {
+  getUserFestiveEnabled,
+  subscribeUserFestiveEnabled,
+  toggleUserFestiveEnabled
+} from "../utils/holidays";
 import { isAdminIdentity } from "../utils/validation";
 
 export default function Navbar({ profile }) {
@@ -17,9 +22,11 @@ export default function Navbar({ profile }) {
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
   const [updateState, setUpdateState] = useState("idle"); // idle | busy | done
   const [theme, setThemeState] = useState(() => getTheme());
+  const [festiveVisualsOn, setFestiveVisualsOn] = useState(() => getUserFestiveEnabled());
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
   useEffect(() => subscribeTheme(setThemeState), []);
+  useEffect(() => subscribeUserFestiveEnabled(setFestiveVisualsOn), []);
 
   async function handleInstantUpdate() {
     if (updateState === "busy") return;
@@ -83,6 +90,15 @@ export default function Navbar({ profile }) {
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
         >
           {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
+        </button>
+        <button
+          type="button"
+          className={`button button-outline small ${festiveVisualsOn ? "alert-btn active" : ""}`}
+          onClick={toggleUserFestiveEnabled}
+          title={festiveVisualsOn ? "Switch off festive/holiday visuals" : "Switch on festive/holiday visuals"}
+          aria-label={festiveVisualsOn ? "Switch off festive visuals" : "Switch on festive visuals"}
+        >
+          {festiveVisualsOn ? "✨ Visuals On" : "✨ Visuals Off"}
         </button>
         <button
           type="button"

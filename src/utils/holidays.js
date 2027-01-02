@@ -340,3 +340,38 @@ export function resolveActiveHoliday(settings, now = new Date()) {
   if (!key || key === "none") return null;
   return HOLIDAY_THEMES[key] || HOLIDAY_THEMES.new_year;
 }
+
+const USER_FESTIVE_KEY = "dsa_user_festive_visuals_v1";
+const userFestiveListeners = new Set();
+
+export function getUserFestiveEnabled() {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage?.getItem(USER_FESTIVE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setUserFestiveEnabled(enabled) {
+  const next = Boolean(enabled);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage?.setItem(USER_FESTIVE_KEY, next ? "on" : "off");
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+  userFestiveListeners.forEach((fn) => fn(next));
+  return next;
+}
+
+export function toggleUserFestiveEnabled() {
+  return setUserFestiveEnabled(!getUserFestiveEnabled());
+}
+
+export function subscribeUserFestiveEnabled(fn) {
+  userFestiveListeners.add(fn);
+  fn(getUserFestiveEnabled());
+  return () => userFestiveListeners.delete(fn);
+}
