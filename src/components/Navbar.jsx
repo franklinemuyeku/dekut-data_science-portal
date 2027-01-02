@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { signOutPortal } from "../services/portalApi";
 import {
-  checkAndApplyAppUpdates,
   disablePortalNotifications,
   enablePortalNotifications,
   getInstallAndAlertState,
@@ -20,25 +19,12 @@ import { isAdminIdentity } from "../utils/validation";
 export default function Navbar({ profile }) {
   const navigate = useNavigate();
   const [pwaState, setPwaState] = useState(() => getInstallAndAlertState());
-  const [updateState, setUpdateState] = useState("idle"); // idle | busy | done
   const [theme, setThemeState] = useState(() => getTheme());
   const [festiveVisualsOn, setFestiveVisualsOn] = useState(() => getUserFestiveEnabled());
 
   useEffect(() => subscribeInstallAndAlertState(setPwaState), []);
   useEffect(() => subscribeTheme(setThemeState), []);
   useEffect(() => subscribeUserFestiveEnabled(setFestiveVisualsOn), []);
-
-  async function handleInstantUpdate() {
-    if (updateState === "busy") return;
-    setUpdateState("busy");
-    const res = await checkAndApplyAppUpdates();
-    if (res?.updatedApp) {
-      window.location.reload();
-      return;
-    }
-    setUpdateState("done");
-    setTimeout(() => setUpdateState("idle"), 2500);
-  }
 
   const isMainAdmin =
     profile?.role === "admin" && isAdminIdentity(profile?.email, profile?.admission_number);
@@ -99,19 +85,6 @@ export default function Navbar({ profile }) {
           aria-label={festiveVisualsOn ? "Switch off festive visuals" : "Switch on festive visuals"}
         >
           {festiveVisualsOn ? "✨ Visuals On" : "✨ Visuals Off"}
-        </button>
-        <button
-          type="button"
-          className={`button button-outline small ${updateState === "done" ? "alert-btn active" : ""}`}
-          disabled={updateState === "busy"}
-          onClick={handleInstantUpdate}
-          title="Check for app updates and instantly refresh classes, materials, notices, and timeline"
-        >
-          {updateState === "busy"
-            ? "Updating…"
-            : updateState === "done"
-              ? "✓ Updated"
-              : "↻ Update"}
         </button>
         {pwaState.canInstall && (
           <button
