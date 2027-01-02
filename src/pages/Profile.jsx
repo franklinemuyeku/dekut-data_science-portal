@@ -28,6 +28,12 @@ import {
   saveStudyPlan
 } from "../utils/ecosystemInsights";
 import { speakText } from "../utils/i18n";
+import {
+  checkForAppUpdate,
+  getAppUpdateState,
+  reopenUpdatePopup,
+  subscribeAppUpdate
+} from "../utils/appUpdater";
 import { findSeededStudent } from "../utils/studentRoster";
 import { usePortalRefresh } from "../utils/usePortalRefresh";
 import { WEEKDAYS, extractAdmissionYear, isAdminAdmission } from "../utils/validation";
@@ -70,7 +76,10 @@ export default function Profile({ profile, initialSection = "all" }) {
   const [status, setStatus] = useState(null);
   const [photoStatus, setPhotoStatus] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
+  const [appUpdateState, setAppUpdateState] = useState(() => getAppUpdateState());
   const photoInputRef = useRef(null);
+
+  useEffect(() => subscribeAppUpdate(setAppUpdateState), []);
 
   const cleanAdmission = String(profile?.admission_number || "").trim().toUpperCase();
   const fullStudentName =
@@ -947,6 +956,33 @@ export default function Profile({ profile, initialSection = "all" }) {
                   </div>
                 </div>
               )}
+              <div className="manage-row">
+                <div>
+                  <b>Portal App Version</b>
+                  <small>
+                    Running <code>{appUpdateState.currentVersion}</code>
+                    {appUpdateState.checkMessage ? ` · ${appUpdateState.checkMessage}` : ""}
+                  </small>
+                </div>
+                {appUpdateState.updateAvailable ? (
+                  <button
+                    type="button"
+                    className="button small"
+                    onClick={reopenUpdatePopup}
+                  >
+                    Update Available
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="button button-outline small"
+                    disabled={appUpdateState.checking}
+                    onClick={() => checkForAppUpdate({ manual: true })}
+                  >
+                    {appUpdateState.checking ? "Checking…" : "Check for Updates"}
+                  </button>
+                )}
+              </div>
             </div>
           </section>
         </div>

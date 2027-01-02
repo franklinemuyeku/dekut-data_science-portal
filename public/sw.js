@@ -1,4 +1,4 @@
-const APP_CACHE = "dsa-portal-shell-v6";
+const APP_CACHE = "dsa-portal-shell-v7";
 const STATE_CACHE = "dsa-portal-reminder-state-v1";
 const OFFLINE_DOC_CACHE = "dsa-portal-offline-docs-v1";
 const STATE_KEY = "/__dsa_sw_state__.json";
@@ -52,10 +52,14 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/__dsa_sw_state__")) return;
   if (url.pathname.startsWith("/downloads/")) return;
+  if (url.pathname === "/version.json") {
+    event.respondWith(fetch(request, { cache: "no-store" }));
+    return;
+  }
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(new Request(request.url, { cache: "no-cache", credentials: "same-origin" }))
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -461,6 +465,23 @@ self.addEventListener("message", (event) => {
         .keys()
         .then((keys) =>
           Promise.all(keys.filter((k) => k.startsWith("dsa-portal-shell-")).map((k) => caches.delete(k)))
+        )
+    );
+    return;
+  }
+  if (data.type === "APPLY_PORTAL_UPDATE") {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(keys.filter((k) => k.startsWith("dsa-portal-shell-")).map((k) => caches.delete(k)))
+        )
+        .then(() => self.skipWaiting())
+        .then(() => self.clients.claim())
+        .then(() =>
+          self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+            clients.forEach((client) => client.postMessage({ type: "PORTAL_SW_UPDATED" }));
+          })
         )
     );
     return;
