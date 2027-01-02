@@ -2,6 +2,7 @@ import { supabase } from "../supabase";
 import { DATA_SCIENCE_STUDENTS, findSeededStudent } from "../utils/studentRoster";
 import { DEFAULT_FESTIVE_SETTINGS } from "../utils/holidays";
 import { createZipBlob } from "../utils/zipDownload";
+import { compressImageFile, compressProfileAvatar } from "../utils/imageCompression";
 import { notifyMaterialDownloaded } from "./portalNotifications";
 import {
   cacheOfflineDocument,
@@ -1031,11 +1032,12 @@ export async function uploadMaterialItem(meta, file) {
 
   const unitId = meta.unit_id || null;
   const unitName = String(meta.unit || "").trim();
+  const preparedFile = await compressImageFile(file);
 
   if (supabase) {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const safeName = preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = `${crypto.randomUUID()}-${safeName}`;
-    const { error: uploadError } = await supabase.storage.from("materials").upload(path, file);
+    const { error: uploadError } = await supabase.storage.from("materials").upload(path, preparedFile);
     if (uploadError) return { error: uploadError };
 
     const { error } = await supabase.rpc("admin_create_material", {
@@ -1045,7 +1047,7 @@ export async function uploadMaterialItem(meta, file) {
       p_unit: unitName,
       p_description: meta.description.trim(),
       p_file_path: path,
-      p_file_name: file.name,
+      p_file_name: preparedFile.name,
       p_unit_id: unitId
     });
     if (error) {
@@ -1054,14 +1056,14 @@ export async function uploadMaterialItem(meta, file) {
     }
     sendAdminPushBroadcast(admin, {
       title: `New material uploaded: ${meta.title.trim()}`,
-      body: `[${unitName || "General"}] ${file.name} — tap to open Materials`,
+      body: `[${unitName || "General"}] ${preparedFile.name} — tap to open Materials`,
       to: "/materials",
       tag: "dsa-material-new"
     });
     return { error: null };
   }
 
-  const blobUrl = URL.createObjectURL(file);
+  const blobUrl = URL.createObjectURL(preparedFile);
   demoState.materials.unshift({
     id: `demo-mat-${Date.now()}`,
     title: meta.title.trim(),
@@ -1069,7 +1071,7 @@ export async function uploadMaterialItem(meta, file) {
     unit_id: unitId,
     description: meta.description.trim(),
     file_path: blobUrl,
-    file_name: file.name,
+    file_name: preparedFile.name,
     created_at: new Date().toISOString(),
     blobUrl
   });
@@ -1083,15 +1085,16 @@ export async function updateMaterialItem(existingItem, meta, newFile = null) {
 
   const unitId = meta.unit_id || null;
   const unitName = String(meta.unit || "").trim();
+  const preparedFile = newFile ? await compressImageFile(newFile) : null;
 
   if (supabase) {
     let nextPath = null;
     let nextName = null;
-    if (newFile) {
-      const safeName = newFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (preparedFile) {
+      const safeName = preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       nextPath = `${crypto.randomUUID()}-${safeName}`;
-      nextName = newFile.name;
-      const { error: uploadError } = await supabase.storage.from("materials").upload(nextPath, newFile);
+      nextName = preparedFile.name;
+      const { error: uploadError } = await supabase.storage.from("materials").upload(nextPath, preparedFile);
       if (uploadError) return { error: uploadError };
     }
 
@@ -1118,7 +1121,7 @@ export async function updateMaterialItem(existingItem, meta, newFile = null) {
     return { error: null };
   }
 
-  const nextBlob = newFile ? URL.createObjectURL(newFile) : null;
+  const nextBlob = preparedFile ? URL.createObjectURL(preparedFile) : null;
   demoState.materials = demoState.materials.map((m) =>
     m.id === existingItem.id
       ? {
@@ -1128,7 +1131,7 @@ export async function updateMaterialItem(existingItem, meta, newFile = null) {
           unit_id: unitId,
           description: (meta.description || "").trim(),
           file_path: nextBlob || m.file_path,
-          file_name: newFile ? newFile.name : m.file_name,
+          file_name: preparedFile ? preparedFile.name : m.file_name,
           blobUrl: nextBlob || m.blobUrl
         }
       : m
@@ -1441,15 +1444,16 @@ export async function listAssignments({ limit = null } = {}) {
 export async function createAssignment(meta, file = null) {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { error: authError };
+  const preparedFile = file ? await compressImageFile(file) : null;
 
   if (supabase) {
     let path = null;
     let fileName = null;
-    if (file) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (preparedFile) {
+      const safeName = preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       path = `assignments/${crypto.randomUUID()}-${safeName}`;
-      fileName = file.name;
-      const { error: uploadError } = await supabase.storage.from("materials").upload(path, file);
+      fileName = preparedFile.name;
+      const { error: uploadError } = await supabase.storage.from("materials").upload(path, preparedFile);
       if (uploadError) return { error: uploadError };
     }
 
@@ -1479,7 +1483,7 @@ export async function createAssignment(meta, file = null) {
     return { error };
   }
 
-  const blobUrl = file ? URL.createObjectURL(file) : null;
+  const blobUrl = preparedFile ? URL.createObjectURL(preparedFile) : null;
   demoState.assignments.unshift({
     id: `demo-asg-${Date.now()}`,
     title: meta.title.trim(),
@@ -1489,7 +1493,7 @@ export async function createAssignment(meta, file = null) {
     due_time: meta.due_time || null,
     instructions: (meta.instructions || "").trim(),
     file_path: blobUrl,
-    file_name: file ? file.name : null,
+    file_name: preparedFile ? preparedFile.name : null,
     signed_url: blobUrl,
     created_at: new Date().toISOString()
   });
@@ -1520,15 +1524,16 @@ export async function updateAssignment(existingItem, meta, newFile = null) {
   const { admin, error: authError } = requireAdminProfile();
   if (authError) return { error: authError };
   if (!existingItem?.id) return { error: { message: "Missing assignment ID." } };
+  const preparedFile = newFile ? await compressImageFile(newFile) : null;
 
   if (supabase) {
     let nextPath = null;
     let nextName = null;
-    if (newFile) {
-      const safeName = newFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (preparedFile) {
+      const safeName = preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       nextPath = `assignments/${crypto.randomUUID()}-${safeName}`;
-      nextName = newFile.name;
-      const { error: uploadError } = await supabase.storage.from("materials").upload(nextPath, newFile);
+      nextName = preparedFile.name;
+      const { error: uploadError } = await supabase.storage.from("materials").upload(nextPath, preparedFile);
       if (uploadError) return { error: uploadError };
     }
 
@@ -1555,7 +1560,7 @@ export async function updateAssignment(existingItem, meta, newFile = null) {
     return { error: null };
   }
 
-  const nextBlob = newFile ? URL.createObjectURL(newFile) : null;
+  const nextBlob = preparedFile ? URL.createObjectURL(preparedFile) : null;
   demoState.assignments = demoState.assignments.map((a) =>
     a.id === existingItem.id
       ? {
@@ -1567,7 +1572,7 @@ export async function updateAssignment(existingItem, meta, newFile = null) {
           due_time: meta.due_time || null,
           instructions: (meta.instructions || "").trim(),
           file_path: nextBlob || a.file_path,
-          file_name: newFile ? newFile.name : a.file_name,
+          file_name: preparedFile ? preparedFile.name : a.file_name,
           signed_url: nextBlob || a.signed_url
         }
       : a
@@ -2114,18 +2119,22 @@ export async function createTimelinePost({ body = "", link_url = "" }, mediaFile
     return { error: { message: "Write text, paste a link, or attach a photo/media file first." } };
   }
 
-  const mediaType = detectTimelineMediaType(mediaFile);
+  const preparedMedia =
+    mediaFile && detectTimelineMediaType(mediaFile) === "image"
+      ? await compressImageFile(mediaFile, { maxWidth: 1400, maxHeight: 1400, quality: 0.82 })
+      : mediaFile;
+  const mediaType = detectTimelineMediaType(preparedMedia);
 
   if (supabase) {
     let mediaPath = null;
     let mediaName = null;
-    if (mediaFile) {
-      const safeName = mediaFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (preparedMedia) {
+      const safeName = preparedMedia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       mediaPath = `timeline/${crypto.randomUUID()}-${safeName}`;
-      mediaName = mediaFile.name;
+      mediaName = preparedMedia.name;
       const { error: uploadError } = await supabase.storage
         .from("materials")
-        .upload(mediaPath, mediaFile);
+        .upload(mediaPath, preparedMedia);
       if (uploadError) return { error: uploadError };
     }
 
@@ -2159,7 +2168,7 @@ export async function createTimelinePost({ body = "", link_url = "" }, mediaFile
     return { error };
   }
 
-  const blobUrl = mediaFile ? URL.createObjectURL(mediaFile) : null;
+  const blobUrl = preparedMedia ? URL.createObjectURL(preparedMedia) : null;
   demoState.timeline_posts.unshift({
     id: `demo-tl-${Date.now()}`,
     author_name: cleanFirstName,
@@ -2167,7 +2176,7 @@ export async function createTimelinePost({ body = "", link_url = "" }, mediaFile
     body: cleanBody,
     link_url: cleanLink,
     media_path: blobUrl,
-    media_name: mediaFile ? mediaFile.name : null,
+    media_name: preparedMedia ? preparedMedia.name : null,
     media_type: mediaType,
     signed_url: blobUrl,
     blobUrl,
@@ -2301,7 +2310,8 @@ export async function updateFestiveSettings(nextSettings) {
 }
 
 const DEMO_PROFILE_PHOTOS_KEY = "dsa_demo_profile_photos_v1";
-const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_RAW_PROFILE_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB raw before 320x320 compression
+const MAX_COMPRESSED_PROFILE_BYTES = 2 * 1024 * 1024; // 2 MB after compression
 
 function readLocalProfilePhotosMap() {
   if (typeof window === "undefined") return {};
@@ -2404,8 +2414,14 @@ export async function uploadMyProfilePhoto(file, profile) {
   if (!isImg) {
     return { error: { message: "Only image files (JPG, PNG, WEBP, GIF) are allowed for profile photos." } };
   }
-  if (file.size > MAX_PROFILE_PHOTO_BYTES) {
-    return { error: { message: "Profile photo must be 5 MB or smaller." } };
+  if (file.size > MAX_RAW_PROFILE_IMAGE_BYTES) {
+    return { error: { message: "Selected image is too large (max 20 MB)." } };
+  }
+
+  // Resize & compress into a compact 320x320 square avatar (~15-40 KB) so it fits the dashboard cleanly.
+  const compressedFile = await compressProfileAvatar(file, { size: 320, quality: 0.84 });
+  if (compressedFile.size > MAX_COMPRESSED_PROFILE_BYTES) {
+    return { error: { message: "Compressed profile photo must be 2 MB or smaller." } };
   }
 
   const fullName =
@@ -2415,10 +2431,10 @@ export async function uploadMyProfilePhoto(file, profile) {
 
   if (supabase) {
     const safeAdm = cleanAdmission.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const safeName = compressedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = `profile-photos/${safeAdm}-${crypto.randomUUID()}-${safeName}`;
 
-    const { error: uploadError } = await supabase.storage.from("materials").upload(path, file);
+    const { error: uploadError } = await supabase.storage.from("materials").upload(path, compressedFile);
     if (uploadError) return { error: uploadError };
 
     const { data: oldPath, error: rpcError } = await supabase.rpc("upsert_my_profile_photo", {
@@ -2455,19 +2471,23 @@ export async function uploadMyProfilePhoto(file, profile) {
       saveOfflineSnapshot(`profile_photo_${cleanAdmission}`, nextRow);
       if (signed?.signedUrl) {
         cacheOfflineDocument(
-          { id: `avatar-${cleanAdmission}`, file_path: path, file_name: file.name },
+          { id: `avatar-${cleanAdmission}`, file_path: path, file_name: compressedFile.name },
           signed.signedUrl
         );
       }
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
       }
-      return { data: nextRow, error: null };
+      return {
+        data: nextRow,
+        compressionInfo: { originalBytes: file.size, compressedBytes: compressedFile.size },
+        error: null
+      };
     }
   }
 
   try {
-    const dataUrl = await fileToDataUrl(file);
+    const dataUrl = await fileToDataUrl(compressedFile);
     const nextRow = {
       admission_number: cleanAdmission,
       full_name: fullName,
@@ -2488,7 +2508,11 @@ export async function uploadMyProfilePhoto(file, profile) {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("dsa-portal-refresh"));
     }
-    return { data: nextRow, error: null };
+    return {
+      data: nextRow,
+      compressionInfo: { originalBytes: file.size, compressedBytes: compressedFile.size },
+      error: null
+    };
   } catch (err) {
     return { error: { message: err?.message || "Could not save profile photo." } };
   }

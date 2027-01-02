@@ -121,13 +121,20 @@ export default function Dashboard({ profile }) {
     if (!file) return;
     setPhotoMsg(null);
     setPhotoBusy(true);
-    const { data, error } = await uploadMyProfilePhoto(file, profile);
+    const { data, compressionInfo, error } = await uploadMyProfilePhoto(file, profile);
     setPhotoBusy(false);
     if (error) {
       setPhotoMsg({ type: "error", text: error.message });
     } else {
       setPhotoRecord(data);
-      setPhotoMsg({ type: "success", text: "Profile photo updated and active on your dashboard!" });
+      const sizeNote =
+        compressionInfo && compressionInfo.compressedBytes < compressionInfo.originalBytes
+          ? ` (compressed from ${Math.round(compressionInfo.originalBytes / 1024)} KB to ${Math.max(1, Math.round(compressionInfo.compressedBytes / 1024))} KB)`
+          : "";
+      setPhotoMsg({
+        type: "success",
+        text: `Profile photo updated & fitted to dashboard${sizeNote}!`
+      });
     }
   }
 
@@ -181,7 +188,7 @@ export default function Dashboard({ profile }) {
             ref={photoInputRef}
             type="file"
             accept="image/*"
-            className="sr-file"
+            style={{ display: "none" }}
             onChange={handlePhotoSelected}
           />
           <button
